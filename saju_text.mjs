@@ -1,10 +1,12 @@
 // saju_text.mjs
 // 명식 계산 결과(saju_engine)를 받아 사람이 읽는 해설 텍스트를 생성한다.
 // 종합 / 재물·직업·연애·건강운 / 과거·올해·향후10년 / 오늘 / 합충형 / 궁합.
-// 말투: 정중한 존댓말 + 어려운 한자어는 쉬운 말로 풀고 용어는 괄호로만 보조.
+// 기본 화면은 쉬운 문장(plain.mjs)만 쓰고, 용어와 근거는 접어 둔 칸에 싣는다.
 
-import { STEM_KO, BRANCH_KO, BRANCH_ANIMAL, ELEM_HANJA, STEM_ELEM, TENGOD_GROUP, compatibility, godGroupOfElement } from './saju_engine.mjs?v=14';
-import { buildJudgments, scoreOf } from './judgments.mjs?v=1';
+import { STEM_KO, BRANCH_KO, BRANCH_ANIMAL, ELEM_HANJA, STEM_ELEM, BRANCH_ELEM, KE, TENGOD_GROUP, compatibility, godGroupOfElement } from './saju_engine.mjs?v=15';
+import { buildJudgments, scoreOf } from './judgments.mjs?v=2';
+import { dayMasterDescriptions } from './saju_descriptions.mjs?v=11';
+import { bandOf, LEVEL_EASY, STEM_EASY, STRENGTH_EASY, ELEM_WORD, ELEM_LIFE, YEAR_TODO, plainOf, yearMix, themeText, dayTip } from './plain.mjs?v=1';
 
 // 십성(10가지 기운)을 한 단어 쉬운 말로
 const GOD_EASY = {
@@ -18,7 +20,7 @@ const GRP_EASY = { 비겁: '자립심과 경쟁심', 식상: '표현력과 재�
 // 오행 이미지
 const ELEM_IMG = { 목: '나무', 화: '불', 토: '흙', 금: '쇠·바위', 수: '물' };
 // 받침 유무로 조사 선택
-const jo = (w, a, b) => { const ch = w.charCodeAt(w.length - 1); return ch >= 0xac00 && ch <= 0xd7a3 && (ch - 0xac00) % 28 ? a : b; };
+export const jo = (w, a, b) => { const ch = w.charCodeAt(w.length - 1); return ch >= 0xac00 && ch <= 0xd7a3 && (ch - 0xac00) % 28 ? a : b; };
 // 가장 많은 오행이 '나'에게 어떤 쪽인지 — 많은 오행 ≠ 좋은 오행임을 설명
 const GRP_EFFECT = { 식상: '내 힘을 밖으로 빼 가는', 재성: '내 힘을 쓰게 만드는', 관성: '나를 누르는', 인성: '나를 길러 주는', 비겁: '나와 같은' };
 
@@ -37,11 +39,11 @@ export const TENGOD_INFO = {
 };
 
 export const ELEM_INFO = {
-  목: { nature: '어질고 성장하는 기운', organ: '간·쓸개, 신경·근육, 눈', excess: '스트레스·근육 긴장·화 조절', lack: '결단력·추진력이 떨어지기 쉬움' },
-  화: { nature: '예의 바르고 열정적인 기운', organ: '심장·소장, 혈관, 정신', excess: '심장 부담·불면·조급함', lack: '순환이 약하고 의욕이 떨어지기 쉬움' },
-  토: { nature: '믿음직하고 포용하는 기운', organ: '비장·위장 등 소화기', excess: '소화불량·체중 증가', lack: '소화력이 약하고 잔걱정이 많아지기 쉬움' },
-  금: { nature: '의리 있고 결단력 있는 기운', organ: '폐·대장, 호흡기·피부', excess: '호흡기·피부 긴장, 지나친 예민함', lack: '폐·대장이 약하고 환절기에 취약하기 쉬움' },
-  수: { nature: '지혜롭고 유연한 기운', organ: '콩팥·방광, 생식·호르몬·뼈', excess: '콩팥·방광 부담·부종·냉증', lack: '체력·정력이 떨어지기 쉬움' },
+  목: { nature: '어질고 성장하는 기운', organ: '간·쓸개, 신경·근육, 눈', excess: '스트레스와 근육 긴장', lack: '결단력·추진력이 떨어지기 쉬움' },
+  화: { nature: '예의 바르고 열정적인 기운', organ: '심장과 혈관, 마음', excess: '수면과 혈압, 조급한 마음', lack: '순환이 약하고 의욕이 떨어지기 쉬움' },
+  토: { nature: '믿음직하고 포용하는 기운', organ: '비장·위장 등 소화기', excess: '소화와 체중', lack: '소화력이 약하고 잔걱정이 많아지기 쉬움' },
+  금: { nature: '의리 있고 결단력 있는 기운', organ: '폐·대장, 호흡기·피부', excess: '호흡기와 피부, 예민함', lack: '숨과 피부가 건조하고 환절기를 타기 쉬움' },
+  수: { nature: '지혜롭고 유연한 기운', organ: '콩팥·방광, 호르몬, 뼈', excess: '붓기와 몸이 차가워지는 것', lack: '체력이 떨어지기 쉬움' },
 };
 
 // 격국 = 타고난 '그릇·역할'
@@ -75,160 +77,185 @@ const GUNG = {
   hour: { name: '시주', label: '자식·말년 자리', life: '자식과 아랫사람, 노년기(60세~), 미래의 꿈과 결실' },
 };
 // 십성이 뜻하는 가족(성별에 따라 달라지는 것 위주)
-function familyOf(god, male) {
+function familyOf(god, male, kid) {
   const m = {
-    비견: '형제·친구·동료', 겁재: '형제·경쟁자',
-    식신: male ? '아랫사람·제자' : '딸·자식', 상관: male ? '아랫사람·제자' : '자식',
-    편재: male ? '아버지·애인' : '아버지·재물', 정재: male ? '아내·재물' : '재물',
-    편관: male ? '자식' : '애인·남자친구', 정관: male ? '자식·직장' : '남편',
-    편인: '이모·계모(문서)', 정인: '어머니(문서·공부)',
+    비견: '형제·친구', 겁재: '형제·경쟁자',
+    식신: male ? '아랫사람·제자' : '자식', 상관: male ? '아랫사람·제자' : '자식',
+    편재: '아버지', 정재: male ? '아내' : '재물',
+    편관: male ? '자식' : '애인', 정관: male ? '자식' : '남편',
+    편인: '어머니 쪽 어른', 정인: '어머니',
   };
-  return m[god] || '';
+  const kidMap = { 식신: '동생·후배', 상관: '동생·후배', 정재: '용돈·물건', 편관: '선생님·윗사람', 정관: '선생님·윗사람' };
+  return (kid && kidMap[god]) || m[god] || '';
 }
-// 받침에 맞춰 조사 붙이기
-const hasJong = (s) => (s.charCodeAt(s.length - 1) - 0xac00) % 28 !== 0;
-const wa = (s) => s + (hasJong(s) ? '과' : '와');
-const ira = (s) => s + (hasJong(s) ? '이라' : '라');
-// 십이운성 강약을 한 줄로
-function stageSentence(stage, level) {
-  const lv = { 강: '힘이 꽉 실려 있어', 중: '힘이 보통이라', 약: '힘이 빠져 있어' }[level];
-  return `이 자리의 기운은 '${stage}' 단계로 ${lv}`;
-}
+const wa = (s) => s + jo(s, '과', '와');
+const eunneun = (s) => s + jo(s, '은', '는');
+const iga = (s) => s + jo(s, '이', '가');
+const kidOf = (c) => c.curAge < 19;
+const forKid = (c, t) => (kidOf(c) ? t.replace(/·(투자|동업)/g, '') : t); // 어린이·청소년에게는 투자·동업을 권하지 않는다
+// 두 십성이 같으면 한 번만 적는다
+const twoGods = (a, b) => { const x = godEasy(a), y = godEasy(b); return x === y ? `<b>${x}</b>` : `<b>${x}</b>${jo(x, '과', '와')} <b>${y}</b>`; };
+// 십이운성 — 그 자리에서 '나'의 기세만 말한다(직장·가정의 좋고 나쁨이 아님)
+const STAGE_ME = { 강: '힘이 실려 있는 편입니다', 중: '힘이 보통입니다', 약: '힘을 앞세우기보다 차분한 편입니다' };
 
-// 명식 글자별 풀이 — 자리(궁위) × 십성 × 십이운성 강약을 겹쳐 본다
+// 명식 글자별 풀이 — 자리(궁위) × 십성 × 십이운성
 export function pillarReadings(c) {
-  const male = c.gender === 'male';
-  const order = ['hour', 'day', 'month', 'year']; // 화면 순서: 시-일-월-연
-  return order.map(k => {
+  const male = c.gender === 'male', kid = kidOf(c);
+  return ['hour', 'day', 'month', 'year'].map(k => { // 화면 순서: 시-일-월-연
     const p = c.pillarInfo[k], g = GUNG[k];
+    const life = kid ? g.life.replace(/와 배우자, 가정/, '와 가정') : g.life;
+    const base = { key: k, gung: g.name, label: kid && k === 'day' ? '나의 자리' : g.label, life };
+    if (k === 'hour' && c.input && c.input.hourUnknown)
+      return { ...base, unknown: true, lines: ['태어난 시간을 몰라 비워 두었습니다. 시간을 알게 되면 다시 입력해 보세요.'] };
     const lines = [];
-    // 시간 미상이면 시주 상세 풀이(자식·말년)는 생략 — 가짜 정오 시주 해석 방지
-    if (k === 'hour' && c.input && c.input.hourUnknown) {
-      return { key: k, stem: p.stem, branch: p.branch, gung: g.name, label: g.label, life: g.life,
-        lines: ['출생 시간을 몰라 시주 풀이는 생략합니다. 시간을 알게 되면 다시 입력해 보세요.'] };
-    }
+    const me = `이 자리에서 나는 ${STAGE_ME[p.stageLevel]}. (십이운성 ‘${p.stage}’)`;
     if (k === 'day') {
-      // 일주: 천간=나, 지지=배우자궁
-      lines.push(`천간(겉으로 드러나는 나)은 <b>${p.stem}(${p.stemKo}${p.stemElem})</b> — 이 글자가 바로 '나 자신'입니다.`);
-      const bg = godEasy(p.branchGod);
-      lines.push(`지지(배우자·가정 자리)는 <b>${p.branch}(${p.branchKo})</b>, 기운은 <b>${bg}</b>${hasJong(bg) ? '이라' : '라'} 배우자는 「${TENGOD_INFO[p.branchGod]?.key || ''}」 사람과 인연이 깊습니다. ${stageSentence(p.stage, p.stageLevel)}, 가정운이 그만큼 ${p.stageLevel === '강' ? '단단합니다' : p.stageLevel === '약' ? '여리니 더 보살펴야 합니다' : '무난합니다'}.`);
+      lines.push(`윗글자 <b>${p.stem}(${p.stemKo})</b>${jo(p.stemKo, '이', '가')} 바로 ‘나 자신’입니다.`);
+      lines.push(kid
+        ? `아랫글자 <b>${p.branch}(${p.branchKo})</b>의 기운은 <b>${godEasy(p.branchGod)}</b>입니다. ${me}`
+        : `아랫글자 <b>${p.branch}(${p.branchKo})</b>${jo(p.branchKo, '은', '는')} 배우자와 가정의 자리이고, 기운은 <b>${godEasy(p.branchGod)}</b>입니다. ${TENGOD_INFO[p.branchGod]?.key || ''} 사람과 인연이 깊다고 봅니다. ${me}`);
     } else {
-      const sg = godEasy(p.stemGod), bg = godEasy(p.branchGod);
-      lines.push(`천간(겉·심리)은 <b>${p.stem}(${p.stemKo}${p.stemElem})·${sg}</b> — ${TENGOD_INFO[p.stemGod]?.personality || ''} 가족으로는 ${wa(familyOf(p.stemGod, male))} 관련됩니다.`);
-      lines.push(`지지(속·현실)는 <b>${p.branch}(${p.branchKo})·${bg}</b>. ${stageSentence(p.stage, p.stageLevel)}, 이 자리가 뜻하는 ${shortLife(k)} 영역에 기운이 ${p.stageLevel === '강' ? '강하게 실립니다' : p.stageLevel === '약' ? '약하게 작용합니다' : '무난히 작용합니다'}.`);
+      const fam = familyOf(p.stemGod, male, kid);
+      lines.push(`윗글자 <b>${p.stem}(${p.stemKo})</b>의 기운은 <b>${godEasy(p.stemGod)}</b>입니다. ${TENGOD_INFO[p.stemGod]?.personality || ''}${fam ? ` 가족으로는 ${fam}${jo(fam, '을', '를')} 뜻합니다.` : ''}`);
+      lines.push(`아랫글자 <b>${p.branch}(${p.branchKo})</b>의 기운은 <b>${godEasy(p.branchGod)}</b>입니다. ${me}`);
     }
-    return { key: k, gung: g.name, label: g.label, life: g.life, stem: p.stem, branch: p.branch, lines };
+    return { ...base, stem: p.stem, branch: p.branch, lines };
   });
 }
-function shortLife(k) {
-  return { year: '집안·초년', month: '사회·직장', hour: '자식·말년' }[k] || '';
-}
 
-// 운에서 들어오는 기운의 테마(쉬운 말)
-export function godTheme(god) {
-  const grp = TENGOD_GROUP[god];
-  const map = {
-    비겁: '경쟁·독립·사람 관계, 그리고 돈을 나누는 일이 화두가 됩니다. 이직·창업·동업을 고민하기 쉬운 시기입니다.',
-    식상: '내 재능과 끼를 밖으로 펼치는 기운입니다. 진로 변화·창작·새 도전이 활발하고, 여성은 출산과도 관련됩니다.',
-    재성: '돈과 사업, 활동의 기운입니다. 벌고 쓰는 일이 활발해지고, 남성은 이성 인연과도 관련됩니다.',
-    관성: '직장·명예·책임의 기운입니다. 승진·시험·조직 변화가 일어나기 쉽고, 여성은 결혼과도 관련됩니다.',
-    인성: '공부·자격·문서·안정의 기운입니다. 배움·시험·부동산·계약, 그리고 윗사람이나 귀인의 도움이 따릅니다.',
-  };
-  return map[grp] || '';
-}
+// 운에서 들어오는 기운의 주제 — 그 운을 지날 때의 나이로 문장을 고른다
+export function godTheme(god, o) { return themeText(TENGOD_GROUP[god], o); }
 
-const grade = (s) => s >= 78 ? { label: '매우 좋음', cls: 'g5' } : s >= 64 ? { label: '좋음', cls: 'g4' } : s >= 48 ? { label: '보통', cls: 'g3' } : s >= 36 ? { label: '주의', cls: 'g2' } : { label: '약함', cls: 'g1' };
+const grade = (s) => s >= 78 ? { label: '매우 좋음', cls: 'g5' } : s >= 64 ? { label: '좋음', cls: 'g4' } : s >= 48 ? { label: '보통', cls: 'g3' } : s >= 36 ? { label: '조심', cls: 'g2' } : { label: '약함', cls: 'g1' };
 const clamp = (s) => Math.max(8, Math.min(96, Math.round(s)));
 
 const gz = (s, b) => `${s}${b}(${STEM_KO[s]}${BRANCH_KO[b]})`;
 
-// ───────────────────────── 종합 풀이 ─────────────────────────
+// ───────────────────────── 종합 풀이(전문 용어판, 접어 둔 칸) ─────────────────────────
+const H = e => `${e}(${ELEM_HANJA[e]})`;
+const SEASON = b => ('寅卯'.includes(b) ? '아직 찬 기운이 남은 초봄' : '巳午未'.includes(b) ? '더운 계절' : '申酉'.includes(b) ? '서늘한 가을' : '추운 계절');
+const unstable = (c, k) => !!(c.hourSensitivity && c.hourSensitivity[k] && !c.hourSensitivity[k].stable);
+// 용신과 희신이 서로 누르는 사이인가(희신 자리에 계절 보완 오행이 들어온 경우)
+const clash = ys => KE[ys.primary] === ys.helper || KE[ys.helper] === ys.primary;
+// 가장 많은 오행 — 동률이면 모두
+export function topElements(c) {
+  const ec = c.elementCount || {}, max = Math.max(0, ...Object.values(ec));
+  return { max, els: max ? Object.keys(ec).filter(k => ec[k] === max) : [] };
+}
+
 export function comprehensiveSummary(c) {
   const lines = [];
   const day = c.pillarInfo.day;
   const st = c.strength, ys = c.yongsin, gg = c.gyeokguk;
 
-  lines.push(`사주의 주인공인 '나'는 <b>${day.stem}${ELEM_HANJA[day.stemElem]}(${day.stemKo}${day.stemElem})</b> — '${ELEM_IMG[day.stemElem]}' 같은 기운으로 태어났습니다. 모든 풀이는 이 글자를 기준으로 합니다.`);
+  lines.push(`일간은 <b>${day.stem}${ELEM_HANJA[day.stemElem]}(${day.stemKo}${day.stemElem})</b>입니다. 모든 풀이는 이 글자를 ‘나’로 놓고 봅니다.`);
+  lines.push(`격국은 <b>${gg.name}</b>입니다. ${GYEOKGUK_INFO[gg.name] || ''}${unstable(c, 'gyeokguk') ? ' 태어난 시간에 따라 달라질 수 있습니다.' : ''}`);
 
-  // 격국(그릇)
-  const ggDesc = GYEOKGUK_INFO[gg.name] || '타고난 사회적 역할을 뜻하는 그릇입니다.';
-  lines.push(`타고난 그릇·역할(격국)은 <b>${gg.name}</b>입니다 — ${ggDesc}`);
-
-  // 신강약(기운 세기)
+  const officer = godGroupOfElement(c.dayStem, ys.primary) === '관성';
   const strongTxt = {
-    극신강: '나를 받쳐주는 힘이 아주 강하게 쏠려 있습니다(극신강). 넘치는 힘을 밖으로 풀어내는 시기에 잘 풀립니다.',
-    신강: '나를 받쳐주는 힘이 넉넉한 편입니다(신강). 주관과 추진력이 강하니, 가진 힘을 일·재능·베풂으로 쓰는 방향이 좋습니다.',
-    중화: '받쳐주는 힘과 빼는 힘이 균형을 이룹니다(중화). 어떤 운이 와도 비교적 유연하게 적응합니다.',
-    신약: '나를 받쳐주는 힘이 다소 부족한 편입니다(신약). 혼자보다 협력이 필요하고, 나를 도와주는 운이 올 때 크게 풀립니다.',
-    극신약: '나를 받쳐주는 힘이 많이 부족합니다. 무리한 확장보다 내실·건강·귀인을 챙기는 편이 유리합니다.',
+    극신강: '나를 받쳐 주는 힘이 아주 강하게 쏠려 있습니다. 넘치는 힘을 밖으로 풀어내는 때에 잘 풀립니다.',
+    신강: `나를 받쳐 주는 힘이 센 편입니다. 가진 힘을 ${officer ? '책임 있는 일과 결실로' : '일과 활동으로'} 쓰는 방향이 좋습니다.`,
+    중화: '받쳐 주는 힘과 빼는 힘이 비슷합니다. 힘의 균형이 맞다는 뜻이고, 다섯 기운이 고르게 있다는 뜻은 아닙니다.',
+    신약: '나를 받쳐 주는 힘이 조금 부족한 편입니다. 나를 도와주는 운이 올 때 풀립니다.',
+    극신약: '나를 받쳐 주는 힘이 많이 부족합니다. 무리하게 넓히기보다 내실과 건강, 도와주는 사람을 챙기는 편이 유리합니다.',
   };
-  lines.push(`내 힘의 세기는 <b>${st.level}</b>입니다. ${strongTxt[st.level]}`);
+  lines.push(`신강·신약으로는 <b>${st.level}</b>입니다. ${strongTxt[st.level]}${unstable(c, 'strength') ? ' 태어난 시간에 따라 달라질 수 있습니다.' : ''}`);
 
-  // 가장 많은 오행 vs 용신 — 서로 다른 판정임을 먼저 밝힌다
-  const H = e => `${e}(${ELEM_HANJA[e]})`;
-  const ec = c.elementCount || {};
-  const ecKeys = Object.keys(ec);
-  const maxEl = ecKeys.length ? ecKeys.sort((a, b) => ec[b] - ec[a])[0] : null;
+  // 가장 많은 오행 vs 용신 — 서로 다른 판정임을 밝힌다
+  const top = topElements(c), maxEl = top.els[0];
   let yLine = '';
-  if (maxEl && ec[maxEl] >= 3 && maxEl !== ys.primary) {
-    const grp = godGroupOfElement(c.dayStem, maxEl);
-    const eff = GRP_EFFECT[grp];
+  if (top.els.length === 1 && top.max >= 3 && maxEl !== ys.primary) {
+    const grp = godGroupOfElement(c.dayStem, maxEl), eff = GRP_EFFECT[grp];
     const isSupport = grp === '인성' || grp === '비겁';
-    if (eff && !ys.strong && !isSupport) yLine += `사주에는 <b>${H(maxEl)}</b>${jo(maxEl, '이', '가')} ${ec[maxEl]}개로 가장 많지만, ${maxEl}${jo(maxEl, '은', '는')} ${eff} 쪽이라 더 보태야 할 오행이 아닙니다. `;
-    else if (eff && ys.strong && isSupport) yLine += `사주에는 <b>${H(maxEl)}</b>${jo(maxEl, '이', '가')} ${ec[maxEl]}개로 가장 많고 ${eff} 쪽이라, 힘이 이미 넘치니 더 보태지 않습니다. `;
+    if (eff && !ys.strong && !isSupport) yLine += `사주에는 <b>${H(maxEl)}</b>${jo(maxEl, '이', '가')} ${top.max}개로 가장 많지만, ${maxEl}${jo(maxEl, '은', '는')} ${eff} 쪽이라 더 보태야 할 오행이 아닙니다. `;
+    else if (eff && ys.strong && isSupport) yLine += `사주에는 <b>${H(maxEl)}</b>${jo(maxEl, '이', '가')} ${top.max}개로 가장 많고 ${eff} 쪽이라, 힘이 이미 센 편이니 더 보태지 않습니다. `;
   }
-
-  // 용신·희신
-  yLine += `균형을 잡아 줄 오행, 즉 용신은 <b>${H(ys.primary)}</b>, 이를 거드는 희신은 <b>${H(ys.helper)}</b>입니다. ${ys.reason}.`;
-  if (ys.johu) {
-    const season = ys.johu === '수' ? '더운 계절' : '추운 계절';
-    if (ys.johu === ys.primary || ys.johu === ys.helper) {
-      yLine += ` ${season}에 태어나 온도 균형인 조후로도 ${H(ys.johu)}${jo(ys.johu, '이', '가')} 필요하니, 이 처방은 더욱 확실합니다.`;
-    } else {
-      yLine += ys.johuUrgent
-        ? ` 또 ${season} 한복판에 태어나, <b>${H(ys.johu)}</b>로 추위·더위의 균형인 조후를 잡는 것도 특히 중요합니다.`
-        : ` 더해서 <b>${H(ys.johu)}</b>가 있으면 ${season}의 온도 균형이 맞아 더 좋습니다.`;
-    }
+  const fight = clash(ys);
+  yLine += fight
+    ? `균형을 잡아 줄 용신은 <b>${H(ys.primary)}</b>입니다. ${ys.reason}. ${SEASON(c.pillars.month[1])}에 태어나 온도 균형(조후)으로는 <b>${H(ys.helper)}</b>도 필요합니다. 둘은 성질이 반대라 한쪽으로 치우치지 않는 것이 좋습니다.`
+    : `균형을 잡아 줄 용신은 <b>${H(ys.primary)}</b>, 이를 거드는 희신은 <b>${H(ys.helper)}</b>입니다. ${ys.reason}.`;
+  if (ys.johu && !fight) {
+    const season = SEASON(c.pillars.month[1]);
+    if (ys.johu === ys.primary || ys.johu === ys.helper) yLine += ` ${season}에 태어나 온도 균형(조후)으로도 ${H(ys.johu)}${jo(ys.johu, '이', '가')} 필요합니다.`;
+    else yLine += ` ${season}에 태어나 온도 균형(조후)으로는 <b>${H(ys.johu)}</b>${jo(ys.johu, '이', '가')} 있으면 더 좋습니다.`;
   }
-  yLine += ` ${ys.primary}·${ys.helper}${jo(ys.helper, '이', '가')} 운으로 들어오는 시기가 인생의 좋은 기회입니다.`;
+  const present = c.elementCount && c.elementCount[ys.primary] > 0;
+  if (!present) yLine += ` 용신이 사주 글자에 직접 드러나 있지 않아, 운에서 들어올 때 힘을 얻습니다.`;
+  if (unstable(c, 'yongsin')) yLine += ' 태어난 시간을 몰라, 용신은 시간에 따라 달라질 수 있습니다.';
   lines.push(yLine);
 
-  // 가장 두드러진 십성 그룹
-  const groups = Object.entries(c.groupCount).sort((a, b) => b[1] - a[1]);
-  const topGrp = groups[0];
-  if (topGrp[1] >= 3) {
-    const g = GRP_EASY[topGrp[0]];
-    lines.push(`나와 글자들의 관계(십성)로 보면 <b>${g}</b>${jo(g, '이', '가')} 가장 두드러집니다 — 이것이 인생을 이끄는 주된 힘입니다.`);
-  }
+  const topGrp = Object.entries(c.groupCount).sort((a, b) => b[1] - a[1])[0];
+  if (topGrp[1] >= 3) lines.push(`십성으로는 ${topGrp[0]}(${GRP_EASY[topGrp[0]]})${jo(topGrp[0], '이', '가')} ${topGrp[1]}개로 가장 두드러집니다.`);
 
-  // 없는 오행
   const zero = Object.entries(c.elementCount).filter(([, v]) => v === 0).map(([k]) => k);
-  if (zero.length) lines.push(`사주 글자에 <b>${zero.map(H).join('·')}</b>${jo(zero[zero.length - 1], '은', '는')} 하나도 없습니다. 이 오행이 맡는 부분은 운에서 채워질 때 비로소 살아납니다.`);
-
+  if (zero.length) lines.push(`사주 글자에 <b>${zero.map(H).join('·')}</b>${jo(zero[zero.length - 1], '은', '는')} 없습니다. 없다고 꼭 채워야 하는 것은 아니고, 필요한 기운은 용신으로 따로 봅니다.`);
   return lines;
+}
+
+// ───────────────────────── 나는 어떤 사람(쉬운 글) ─────────────────────────
+const NUM_KO = { 8: '여덟', 6: '여섯' };
+export function easyProfile(c) {
+  const rows = [];
+  const se = STEM_EASY[c.dayStem], ys = c.yongsin, varies = '태어난 시간에 따라 달라질 수 있습니다.';
+  rows.push({ k: '한마디로', t: `<b>${se[0]}</b> 같은 사람입니다. ${se[1]} ${se[2]}` });
+  rows.push({ k: '힘의 세기', t: STRENGTH_EASY[c.strength.level], term: c.strength.level, note: unstable(c, 'strength') ? varies : '' });
+  const gk = c.gyeokguk.name;
+  rows.push({ k: '타고난 방식', t: forKid(c, (GYEOKGUK_INFO[gk] || '').replace(/그릇입니다/g, '사람입니다')), term: gk, note: [kidOf(c) ? '어른이 되었을 때의 모습으로 보세요.' : '', unstable(c, 'gyeokguk') ? varies : ''].filter(Boolean).join(' ') });
+  let need = `<b>${ELEM_WORD[ys.primary]}의 기운</b>입니다. 생활에서는 ${ELEM_LIFE[ys.primary]} 같은 것을 가까이하면 좋습니다.`, note = '';
+  if (unstable(c, 'yongsin')) {
+    const v = c.hourSensitivity.yongsin.values, n = (v.find(x => x.value === ys.primary) || { count: 0 }).count;
+    note = `${varies} 열두 시간대를 모두 넣어 보니 ${n ? `12번 중 ${n}번이 같은 결과였습니다.` : '이 결과와 다르게 나왔습니다.'}`;
+  }
+  rows.push({ k: '필요한 기운', t: need, term: `용신 ${H(ys.primary)}`, note });
+  const top = topElements(c), total = Object.values(c.elementCount).reduce((a, b) => a + b, 0);
+  const zero = Object.keys(c.elementCount).filter(k => !c.elementCount[k]);
+  const names = top.els.map(e => ELEM_WORD[e]);
+  const last = names[names.length - 1];
+  rows.push({ k: '기운의 분포', t: `${NUM_KO[total] || total} 글자 중 <b>${names.join('·')}</b>의 기운이 ${top.max}개${names.length > 1 ? '씩으로' : '로'} 가장 많${zero.length ? `고, ${iga(zero.map(e => ELEM_WORD[e]).join('·'))} 없습` : '습'}니다. 많다고 좋은 것도, 없다고 나쁜 것도 아닙니다.` });
+  return rows;
 }
 
 // ───────────────────────── 판단 기록 → 문장 ─────────────────────────
 // 문장은 판단 기록(judgments.mjs)을 설명만 한다. 결론 → 근거 → 반대 근거 → 성립 조건 → 유보 순.
 const STAT_CLS = { 성립: 'ok', 조건부: 'cond', 보류: 'hold', 불성립: 'no' };
+const isHourHold = h => h.startsWith('시각 미상'); // 항목마다 되풀이하지 않고 카드에 한 번만 적는다
 export function fmtJudgment(j) {
-  const meta = [];
+  const meta = [], hold = j.hold.filter(h => !isHourHold(h));
   if (j.evidence.length) meta.push(`<span class="jm-k">근거</span> ${j.evidence.join(' · ')}`);
   if (j.counter.length) meta.push(`<span class="jm-k">반대 근거</span> ${j.counter.join(' · ')}`);
-  if (j.conditions.length) meta.push(`<span class="jm-k">성립 조건</span> ${j.conditions.join(' · ')}`);
-  if (j.hold.length) meta.push(`<span class="jm-k">유보</span> ${j.hold.join(' · ')}`);
-  return `<span class="jstat jstat-${STAT_CLS[j.status]}">${j.status}</span> <b>${j.claim}</b>${meta.length ? `<div class="jmeta">${meta.map(m => `<div>${m}</div>`).join('')}</div>` : ''}`;
+  if (j.conditions.length) meta.push(`<span class="jm-k">조건</span> ${j.conditions.join(' · ')}`);
+  if (hold.length) meta.push(`<span class="jm-k">한계</span> ${hold.join(' · ')}`);
+  const claim = j.status === '불성립' ? `이 구조는 해당하지 않습니다 — ${j.claim}` : j.claim;
+  return `<span class="jstat jstat-${STAT_CLS[j.status]}">${j.status}</span> <b>${claim}</b>${meta.length ? `<div class="jmeta">${meta.map(m => `<div>${m}</div>`).join('')}</div>` : ''}`;
 }
 function judged(c) {
   if (!c._judgments) c._judgments = buildJudgments(c);
   return c._judgments;
 }
 
+// 카드 공통 모양 — items: 기본 화면의 쉬운 문장 / lines: 접어 둔 근거
+const TITLES = {
+  wealth: { adult: ['돈', '재물운'], kid: ['용돈과 경제 습관', ''], senior: ['돈과 재산', '재물운'] },
+  career: { adult: ['일', '직업운'], kid: ['적성과 공부', ''], senior: ['일과 역할', '직업운'] },
+  love: { adult: ['사랑', '연애·결혼운'], kid: ['친구 관계', ''], senior: ['부부와 인연', '연애·결혼운'] },
+  health: { adult: ['건강', '건강운'], kid: ['건강', ''], senior: ['건강', '건강운'] },
+};
+function luckCard(c, key, js, s) {
+  const band = bandOf(c.curAge), [title, sub] = TITLES[key][band];
+  const items = js.map(j => plainOf(j, band)).filter(Boolean);
+  return { key, title, sub, band, score: s, grade: grade(s), showScore: true, items, lines: js.map(fmtJudgment), judgments: js, note: '' };
+}
+
 // ───────────────────────── 재물운 ─────────────────────────
 export function wealthLuck(c) {
   const js = judged(c).wealth;
-  const s = clamp(scoreOf(js, 50));
-  return { score: s, grade: grade(s), lines: js.map(fmtJudgment), judgments: js };
+  const r = luckCard(c, 'wealth', js, clamp(scoreOf(js, 50)));
+  if (r.band === 'kid') {
+    r.showScore = false; r.lines = [];
+    r.note = '재물운 점수는 어른이 된 뒤를 보는 값이라 적지 않았습니다.';
+    if (!r.items.length) r.items.push({ label: '', cls: '', text: '이 사주에서 용돈이나 경제 습관을 두고 따로 짚을 점은 없습니다.', notes: [] });
+  }
+  return r;
 }
 
 // ───────────────────────── 직업운 ─────────────────────────
@@ -239,118 +266,112 @@ export function careerLuck(c) {
   if (g0 && GYEOKGUK_INFO[gg.name]) g0.claim = `타고난 그릇(격국)은 ${gg.name} — ${GYEOKGUK_INFO[gg.name]}`;
   // 참고: 개수 최다 십성 — 세력 판단이 아니라 단순 개수라 점수에 넣지 않음
   const topGod = Object.entries(c.godCount).sort((a, b) => b[1] - a[1])[0];
-  if (topGod && topGod[1] >= 1) js.push({
+  const hasTop = topGod && topGod[1] >= 1;
+  if (hasTop) js.push({
     id: 'top_god', claim: `잘 맞는 분야(참고): ${godEasy(topGod[0])}의 기운 → 「${TENGOD_INFO[topGod[0]].job}」`, delta: 0, status: '보류',
     evidence: [`${topGod[0]} ${topGod[1]}개 (천간·지지 본기 개수 최다)`], counter: [], conditions: [], hold: ['개수 기준이라 위 세력 판단과 다를 수 있음 — 세력 기준 항목을 우선', ...(c.input && c.input.hourUnknown ? ['시각 미상: 시주를 뺀 3주 기준'] : [])],
   });
-  const s = clamp(scoreOf(js, 52));
-  return { score: s, grade: grade(s), lines: js.map(fmtJudgment), judgments: js };
+  const r = luckCard(c, 'career', js, clamp(scoreOf(js, 52)));
+  if (!r.items.length) r.items.push({ label: '', cls: '', text: '한쪽으로 뚜렷하게 기우는 분야는 없습니다.', notes: [] });
+  if (hasTop) r.items.push({ id: 'top_god', label: '참고', cls: 'hold', text: `${forKid(c, TENGOD_INFO[topGod[0]].job)}도 살펴볼 만합니다.`, why: '사주에 가장 많은 글자로만 본 것이라 위 내용보다 가볍게 보세요.', notes: [], term: topGod[0] });
+  if (r.band === 'senior') r.note = '타고난 일하는 방식으로 보시면 됩니다.';
+  if (r.band === 'kid') r.note = '어른이 되었을 때의 적성으로 보세요.';
+  return r;
 }
 
 // ───────────────────────── 연애·결혼운 ─────────────────────────
 export function loveLuck(c) {
   const js = judged(c).love.slice();
   const p = js.find(j => j.id === 'spouse_palace');
-  if (p) {
-    const dayBranchGod = c.pillarInfo.day.branchGod;
-    p.claim = `배우자 자리(일지)는 ${BRANCH_KO[c.pillarInfo.day.branch]}(${c.pillarInfo.day.branch}), 그 기운은 ${godEasy(dayBranchGod)} — 「${TENGOD_INFO[dayBranchGod]?.key || ''}」 사람과 인연`;
+  const dayBranchGod = c.pillarInfo.day.branchGod, key = TENGOD_INFO[dayBranchGod]?.key || '';
+  if (p) p.claim = `배우자 자리(일지)는 ${BRANCH_KO[c.pillarInfo.day.branch]}(${c.pillarInfo.day.branch}), 그 기운은 ${godEasy(dayBranchGod)} — 「${key}」 사람과 인연`;
+  const r = luckCard(c, 'love', js, clamp(scoreOf(js, 50)));
+  if (r.band === 'kid') {
+    const rel = dayMasterDescriptions[c.dayStem]?.relationship;
+    r.items = [];
+    if (rel) r.items.push({ label: '', cls: '', text: rel, notes: [], term: '일간' });
+    const d = js.find(j => j.id === 'dohwa'); if (d) r.items.push(plainOf(d, 'kid'));
+    r.showScore = false; r.lines = [];
+    r.note = '연애와 결혼은 어른이 된 뒤에 보는 항목이라 적지 않았습니다.';
+    return r;
   }
-  const s = clamp(scoreOf(js, 50));
-  return { score: s, grade: grade(s), lines: js.map(fmtJudgment), judgments: js };
+  r.items.splice(Math.min(1, r.items.length), 0, { id: 'spouse_palace', label: '참고', cls: 'hold', text: `배우자로는 ${key} 사람과 인연이 깊다고 봅니다.`, why: '태어난 날의 아랫글자가 배우자 자리이기 때문입니다.', notes: [], term: '일지' });
+  return r;
 }
 
 // ───────────────────────── 건강운 ─────────────────────────
 export function healthLuck(c) {
-  const dist = c.elementDist, lines = [];
-  lines.push('아래는 오행 균형을 몸에 빗대어 보는 <b>전통적 관점의 참고</b>일 뿐, 의학적 진단이나 예측이 아닙니다.');
+  const dist = c.elementDist, items = [], ev = [], kid = kidOf(c);
   let s = 60;
   const entries = Object.entries(dist).sort((a, b) => b[1] - a[1]);
   const maxE = entries[0], minE = entries[entries.length - 1];
   const total = Object.values(dist).reduce((a, b) => a + b, 0);
+  const add = (text, o = {}) => items.push({ label: '', cls: '', text, notes: [], ...o });
 
   const spread = maxE[1] - minE[1];
   const distTxt = entries.map(([k, v]) => `${k} ${v.toFixed(1)}`).join(' · ');
-  if (spread <= 1.6) { s += 10; lines.push(`다섯 기운(오행)이 비교적 고르게 갖춰져, 기본 체질이 균형 잡힌 편입니다. <span class="jm-k">근거</span> 최대-최소 차 ${spread.toFixed(1)} (${distTxt})`); }
-  else { s -= 8; lines.push(`기운이 한쪽으로 치우쳐 있어, 강한 기운과 약한 기운에 해당하는 몸의 균형 관리가 필요합니다. <span class="jm-k">근거</span> 최대-최소 차 ${spread.toFixed(1)} (${distTxt})`); }
+  if (spread <= 1.6) { s += 10; add('다섯 기운이 비교적 고르게 퍼져 있어 기본 체질이 안정된 편입니다.'); }
+  else { s -= 8; add('다섯 기운이 한쪽으로 몰려 있어, 많은 쪽과 적은 쪽을 함께 챙기는 것이 좋습니다.', { why: '힘이 센지 약한지와는 다른 기준입니다. 건강은 다섯 기운이 얼마나 고르게 퍼졌는지로 봅니다.' }); }
+  ev.push(`<b>오행 분포</b><div class="jmeta"><div><span class="jm-k">근거</span> 최대와 최소의 차 ${spread.toFixed(1)} (${distTxt}) — 지장간까지 넣은 가중치라 글자 개수와 다릅니다</div></div>`);
 
-  if (maxE[1] >= total * 0.34) lines.push(`<b>${maxE[0]}(${ELEM_HANJA[maxE[0]]})</b> 기운이 너무 강합니다 — ${ELEM_INFO[maxE[0]].excess}에 유의하세요. (관련: ${ELEM_INFO[maxE[0]].organ})`);
+  if (maxE[1] >= total * 0.34) add(`<b>${ELEM_WORD[maxE[0]]}의 기운</b>이 많은 편입니다. ${ELEM_INFO[maxE[0]].excess}${jo(ELEM_INFO[maxE[0]].excess, '을', '를')} 살펴 주세요.`, { organ: true, term: `${H(maxE[0])}: ${ELEM_INFO[maxE[0]].organ}` });
   const zeroElems = Object.entries(c.elementCount).filter(([, v]) => v === 0).map(([k]) => k);
-  if (zeroElems.length) zeroElems.forEach(z => lines.push(`<b>${z}(${ELEM_HANJA[z]})</b> 기운이 약합니다 — ${ELEM_INFO[z].lack}. 관련 부위(${ELEM_INFO[z].organ})를 평소 돌보세요.`));
-  else lines.push(`<b>${minE[0]}(${ELEM_HANJA[minE[0]]})</b> 기운이 상대적으로 약하니, 관련 부위(${ELEM_INFO[minE[0]].organ})를 신경 쓰면 좋습니다.`);
+  if (zeroElems.length) zeroElems.forEach(z => add(`<b>${ELEM_WORD[z]}의 기운</b>이 적은 편입니다. ${ELEM_INFO[z].lack.replace(/쉬움$/, '쉽습니다')}. ${ELEM_INFO[z].organ}${jo(ELEM_INFO[z].organ, '을', '를')} 평소에 돌보세요.`, { organ: true, term: H(z) }));
+  else add(`<b>${ELEM_WORD[minE[0]]}의 기운</b>이 상대적으로 적습니다. ${ELEM_INFO[minE[0]].organ}${jo(ELEM_INFO[minE[0]].organ, '을', '를')} 챙기면 좋습니다.`, { organ: true, term: H(minE[0]) });
 
-  if (c.sinsal.some(x => x.name === '백호살')) { s -= 4; lines.push('갑작스러운 사고·수술 등에 주의가 필요한 기운(백호살)이 있습니다. (의료·법·군경 같은 전문직에선 오히려 강점이 됩니다.)'); }
+  if (c.sinsal.some(x => x.name === '백호살')) { s -= 4; add(`급하게 움직일 때 다치기 쉬우니 ${kid ? '운동과 놀이는' : '운전과 운동은'} 여유 있게 하세요.`, { why: '추진력이 센 기운이 있기 때문입니다.', term: '백호살' }); }
 
   s = clamp(s);
-  return { score: s, grade: grade(s), lines };
+  const [title, sub] = TITLES.health[bandOf(c.curAge)];
+  return { key: 'health', title, sub, band: bandOf(c.curAge), score: s, grade: grade(s), showScore: true, items, lines: ev, note: '' };
 }
 
 // ───────────────────────── 지나온 운 ─────────────────────────
+const NUM_TIMES = ['', '한', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉'];
 export function pastReading(c) {
   const past = c.daeun.list.filter((d, i) => i < c.daeun.currentIdx);
   const lines = [];
-  if (!past.length) {
-    lines.push('아직 첫 번째 큰 운에 들어서는 단계입니다. 인생의 본격적인 큰 흐름은 이제부터 펼쳐집니다.');
-    return { lines, items: [] };
-  }
-  lines.push(`지금까지 <b>${past.length}번</b>의 큰 운(10년 단위로 바뀌는 흐름)을 지나오셨습니다. 인생의 무대가 10년마다 바뀌어 왔습니다.`);
+  if (!past.length) return { lines: ['아직 지나온 10년 운이 없습니다. 큰 흐름은 이제부터 시작됩니다.'], items: [] };
+  lines.push(`지금까지 10년짜리 큰 흐름을 <b>${NUM_TIMES[past.length] || past.length} 번</b> 지나오셨습니다.`);
   const items = past.map(d => ({
-    range: `${d.age}~${d.endAge}세`,
-    ganzhi: gz(d.stem, d.branch),
-    god: `${d.stemGod}·${d.branchGod}`,
-    fortune: d.fortune,
-    theme: godTheme(d.stemGod),
+    range: `${d.age}~${d.endAge}세`, ganzhi: gz(d.stem, d.branch), god: `${d.stemGod}·${d.branchGod}`, fortune: d.fortune,
+    theme: godTheme(d.stemGod, { gender: c.gender, age: d.age, span: 'decade' }),
   }));
   const best = [...past].sort((a, b) => b.fortune.score - a.fortune.score)[0];
   const worst = [...past].sort((a, b) => a.fortune.score - b.fortune.score)[0];
-  if (best.fortune.score > 0) lines.push(`그중 <b>${best.age}~${best.endAge}세</b>는 도움 되는 기운이 들어와, 비교적 순풍이 불던 시기였습니다.`);
-  if (worst.fortune.score < 0) lines.push(`반면 <b>${worst.age}~${worst.endAge}세</b>는 기운이 거슬러, 시련과 단련의 시기였을 수 있습니다.`);
+  if (best.fortune.score > 0) lines.push(`<b>${best.age}~${best.endAge}세</b>는 도움이 되는 기운이 들어와 비교적 수월했을 시기입니다.`);
+  if (worst.fortune.score < 0) lines.push(`<b>${worst.age}~${worst.endAge}세</b>는 힘이 드는 시기였을 수 있습니다.`);
   return { lines, items };
 }
 
-// ───────────────────────── 올해 운세 ─────────────────────────
-export function yearReading(c) {
-  const y = c.curSajuYear || c.today.getFullYear(); // 세운은 입춘 기준으로 바뀜
+// ───────────────────────── 올해·내년 ─────────────────────────
+const daeunAt = (c, ms) => c.daeun.list.find(d => ms >= d.startMs && ms < d.endMs);
+export const thisYearOf = c => c.curSajuYear || c.today.getFullYear(); // 사주의 해는 입춘에 바뀐다
+export function yearReading(c, y = thisYearOf(c)) {
   const s = c.seun.find(x => x.year === y) || c.seun[0];
-  const cur = c.daeun.list[c.daeun.currentIdx];
-  const lines = [];
-  lines.push(`<b>${y}년</b>은 <b>${BRANCH_ANIMAL[s.branch]}띠 해</b>(${gz(s.stem, s.branch)})입니다(사주의 해는 1월 1일이 아닌 <b>입춘</b>에 바뀝니다). 올해는 나에게 <b>${godEasy(s.stemGod)}</b>과(와) <b>${godEasy(s.branchGod)}</b>의 기운이 들어옵니다.`);
-  lines.push(godTheme(s.stemGod));
-  lines.push(`올해의 기운: <b>${s.fortune.level}</b> ${s.fortune.mark} — ${fortuneSentence(s.fortune.level)}`);
-  if (cur) lines.push(`지금의 큰 운(${cur.age}~${cur.endAge}세)이라는 큰 흐름 위에서 올해 한 해가 흘러갑니다. 큰 운이 좋으면 한 해의 작은 굴곡도 무난히 넘기고, 큰 운이 험하면 한 해가 좋아도 신중함이 필요합니다.`);
-  return { year: y, seun: s, lines };
+  const now = y === thisYearOf(c), word = now ? '올해' : '내년';
+  // 올해는 지금의 10년 운, 내년은 그해 한가운데(7월 1일)의 10년 운으로 본다
+  const big = now ? c.daeun.list[c.daeun.currentIdx] : daeunAt(c, Date.UTC(y, 6, 1));
+  const turn = c.daeun.list.find(d => d.startYM.startsWith(`${y}.`));
+  const age = now ? c.curAge : Math.max(0, y - c.solar.year);
+  const lines = [yearMix(big && big.fortune, s.fortune, word)];
+  lines.push(`들어오는 기운은 ${twoGods(s.stemGod, s.branchGod)}입니다. ${godTheme(s.stemGod, { gender: c.gender, age, span: 'year' })}`);
+  if (turn) lines.push(`${y}년 ${parseInt(turn.startYM.slice(5), 10)}월 무렵에는 10년 운도 바뀝니다${c.input && c.input.hourUnknown ? '(태어난 시간을 몰라 두 달쯤 차이가 날 수 있습니다)' : ''}.`);
+  return { year: y, word, seun: s, big, level: s.fortune.level, levelEasy: LEVEL_EASY[s.fortune.level], animal: BRANCH_ANIMAL[s.branch], ganzhi: gz(s.stem, s.branch), age, lines };
 }
 
 // ───────────────────────── 앞으로 10년 ─────────────────────────
 export function futureReading(c) {
   const lines = [];
   const idx = c.daeun.currentIdx;
-  const cur = c.daeun.list[idx];
-  const next = c.daeun.list[idx + 1];
-
-  if (cur) {
-    lines.push(`<b>지금의 큰 운: ${cur.age}~${cur.endAge}세</b> (${gz(cur.stem, cur.branch)}) · 기운 ${cur.fortune.level} ${cur.fortune.mark}`);
-    lines.push(godTheme(cur.stemGod));
-    lines.push(`지금 나의 기운 세기는 '${cur.stage}' 단계 — ${STAGE_INFO[cur.stage]}입니다.`);
-  }
-  if (next) {
-    lines.push(`<b>다음 큰 운: ${next.age}~${next.endAge}세</b> (${gz(next.stem, next.branch)}) · 기운 ${next.fortune.level} ${next.fortune.mark}`);
-    lines.push(`${next.age}세(${next.startYM}) 무렵 인생의 무대가 한 번 더 바뀝니다. ${godTheme(next.stemGod)}`);
-  }
-  const goodYears = c.seun.filter(s => s.fortune.score >= 1).map(s => s.year);
-  const badYears = c.seun.filter(s => s.fortune.score <= -1).map(s => s.year);
-  if (goodYears.length) lines.push(`앞으로 10년 중 <b>${goodYears.join('·')}년</b>은 도움 되는 기운이 들어와 흐름이 좋은 해입니다. 중요한 일을 추진하기 좋습니다.`);
-  if (badYears.length) lines.push(`반면 <b>${badYears.join('·')}년</b>은 기운이 거스르니, 크게 벌이기보다 지키며 가는 편이 좋습니다.`);
-  return { current: cur, next, lines };
-}
-
-function fortuneSentence(level) {
-  return {
-    대길: '운이 활짝 열리는 해입니다. 노력한 만큼 크게 결실을 맺으니 적극적으로 도전하세요.',
-    길: '흐름이 순조로워 하는 일에 도움이 따르는 해입니다.',
-    평: '큰 굴곡 없이 무난한 해입니다. 기본에 충실하면 됩니다.',
-    주의: '기운이 살짝 어긋나는 해입니다. 새로 크게 벌이기보다 지키고 점검하는 게 좋습니다.',
-    흉: '운이 거스르는 해입니다. 무리한 결정·투자·다툼을 피하고 건강과 안전을 먼저 챙기세요.',
-  }[level];
+  const cur = c.daeun.list[idx], next = c.daeun.list[idx + 1];
+  const lv = f => `<b>${LEVEL_EASY[f.level]}</b>`;
+  if (cur) lines.push(`<b>지금의 10년(${cur.age}~${cur.endAge}세)</b>은 ${lv(cur.fortune)} 단계입니다. ${godTheme(cur.stemGod, { gender: c.gender, age: c.curAge, span: 'decade' })}`);
+  if (next) lines.push(`<b>다음 10년(${next.age}~${next.endAge}세)</b>은 ${lv(next.fortune)} 단계입니다. ${next.startYM.replace('.', '년 ').replace(/ 0?(\d+)$/, ' $1월')} 무렵에 바뀝니다. ${godTheme(next.stemGod, { gender: c.gender, age: next.age, span: 'decade' })}`);
+  const good = c.seun.filter(s => s.fortune.score >= 1).map(s => s.year), bad = c.seun.filter(s => s.fortune.score <= -1).map(s => s.year);
+  if (good.length) lines.push(`<b>${good.join('·')}년</b>은 도움이 되는 기운이 들어오는 해입니다. 중요한 일을 추진하기 좋습니다.`);
+  if (bad.length) lines.push(`<b>${bad.join('·')}년</b>은 크게 벌이기보다 지키며 가는 편이 좋습니다.`);
+  return { current: cur, next, lines, stageNote: cur ? `지금 10년의 십이운성은 ‘${cur.stage}’(${STAGE_INFO[cur.stage]})입니다. 좋고 나쁨이 아니라 내 기세의 단계를 나타냅니다.` : '' };
 }
 
 // 타임라인용 한 줄
@@ -358,124 +379,99 @@ export function daeunLine(d) { return { range: `${d.age}~${d.endAge}세`, ganzhi
 export function seunLine(s) { return { year: s.year, ganzhi: gz(s.stem, s.branch), animal: BRANCH_ANIMAL[s.branch], gods: `${s.stemGod}·${s.branchGod}`, fortune: s.fortune }; }
 
 // ───────────────────────── 오늘 운세 ─────────────────────────
-function dayTip(level) {
-  return {
-    대길: '일이 잘 풀리는 날입니다. 중요한 미팅·제안·결정에 적극적으로 나서기 좋습니다.',
-    길: '순조로운 날입니다. 계획대로 진행하면 도움이 따릅니다.',
-    평: '평범한 날입니다. 큰 기대보다 평소대로 하면 무난합니다.',
-    주의: '컨디션·감정 기복에 유의하세요. 큰 결정이나 다툼은 한 박자 미루는 게 좋습니다.',
-    흉: '마찰·실수가 생기기 쉬운 날입니다. 말과 행동을 삼가고 안전·건강을 챙기세요.',
-  }[level];
+const INTERPLAY = [
+  [/^일지충/, kid => `나의 자리와 부딪히는 날입니다. 갑작스러운 변화와 ${kid ? '친구와의 ' : ''}다툼에 주의하세요.`],
+  [/^일지합/, () => '나의 자리와 어울리는 날입니다. 사람들과 함께하는 일이 편안합니다.'],
+  [/^연지충/, () => '집안을 뜻하는 자리와 부딪히는 날입니다. 집안일이나 일정이 바뀔 수 있으니 여유를 두세요.'],
+];
+export function todayReading(c) {
+  const t = c.todayLuck, band = bandOf(c.curAge);
+  const tip = dayTip(t.fortune.level, band);
+  const lines = [`${twoGods(t.stemGod, t.branchGod)}의 기운이 들어오는 날입니다. ${godTheme(t.stemGod, { gender: c.gender, age: c.curAge, span: 'day' })}`];
+  t.interplay.forEach(x => { const r = INTERPLAY.find(([re]) => re.test(x)); if (r) lines.push(r[1](band === 'kid')); });
+  return { tip, lines, levelEasy: LEVEL_EASY[t.fortune.level], ganzhi: gz(t.stem, t.branch), today: t };
 }
 
-export function todayReading(c) {
-  const t = c.todayLuck;
-  const lines = [];
-  lines.push(`오늘 <b>${t.date.m}월 ${t.date.d}일</b>은 나에게 <b>${godEasy(t.stemGod)}</b>과(와) <b>${godEasy(t.branchGod)}</b>의 기운이 들어오는 날입니다. (오늘의 일진 ${gz(t.stem, t.branch)})`);
-  lines.push(`오늘의 기운: <b>${t.fortune.level}</b> ${t.fortune.mark} — ${dayTip(t.fortune.level)}`);
-  lines.push(godTheme(t.stemGod));
-  if (t.interplay.length) lines.push(`내 사주와의 작용 — ${t.interplay.join(' · ')}.`);
-  return { lines, today: t };
+// ───────────────────────── 첫 화면(한눈에) ─────────────────────────
+// 다른 탭에서 이미 나온 결론만 옮긴다. L: { wealth, career, love, health }
+const FIRST = { wealth: ['jae_force', 'siksang_saengjae', 'strong_holds_jae', 'jae_role', 'jae_kind', 'daeun_jae'], career: ['gwan_in', 'sik_force', 'gwan_force', 'jae_career', 'no_gwan_jae'], love: ['spouse_force'] };
+function tileLine(r) {
+  const ids = FIRST[r.key] || [];
+  if (r.key === 'health') { const h = r.items.find(i => i.organ) || r.items[0]; return h.text; }
+  const pick = r.items.find(i => ids.includes(i.id) && i.cls === 'ok') || r.items.find(i => ids.includes(i.id)) || r.items[0];
+  return pick ? pick.text.split(/(?<=[.!?])\s/)[0] : '';
+}
+export function overview(c, L) {
+  const se = STEM_EASY[c.dayStem], band = bandOf(c.curAge), ys = c.yongsin;
+  const yr = yearReading(c), Y = YEAR_TODO[yr.level];
+  const todo = [Y.todo, `${ELEM_WORD[ys.primary]}의 기운 가까이하기: ${ELEM_LIFE[ys.primary]}`];
+  const caution = [];
+  if (Y.caution) caution.push(band === 'kid' && Y.kidCaution ? Y.kidCaution : Y.caution);
+  [L.wealth, L.love].forEach(r => r.items.forEach(i => { if (i.caution && i.cls === 'ok') caution.push(i.caution); }));
+  const h = L.health.items.find(i => i.term === '백호살'); if (h) caution.push('급하게 움직이다 다치는 일');
+  const tiles = ['wealth', 'career', 'love', 'health'].map(k => ({ key: k, title: L[k].title, grade: L[k].showScore ? L[k].grade : null, line: tileLine(L[k]) }));
+  let hourNote = '';
+  if (c.input && c.input.hourUnknown) {
+    const names = { strength: '힘의 세기', gyeokguk: '타고난 방식', yongsin: '필요한 기운' };
+    const v = Object.keys(names).filter(k => unstable(c, k)).map(k => names[k]);
+    hourNote = `태어난 시간을 몰라 여섯 글자로만 봤습니다. 성격은 그대로 보셔도 되지만, ${v.length ? `${eunneun(v.join(', '))} 시간에 따라 달라질 수 있습니다. 점수도 마찬가지입니다.` : '점수는 시간을 알면 달라질 수 있습니다.'}`;
+  }
+  return { who: { image: se[0], text: se[1] }, year: yr, tiles, todo, caution: [...new Set(caution)].slice(0, 2), hourNote };
 }
 
 // ───────────────────────── 글자끼리의 작용(합·충·형) ─────────────────────────
 // 자리(궁위)별로 충/변동이 어느 인생 영역에 영향 주는지
-const GUNG_FIELD = {
-  연주: '집안·조상·초년 시절', 월주: '직장·사회활동·부모',
-  일주: '나 자신·배우자·가정', 시주: '자식·아랫사람·말년',
-};
-// 충이 일어난 자리들 → 영향받는 영역 문장
-function chungField(positions) {
-  if (!positions) return '';
-  const POS = ['연주', '월주', '일주', '시주'];
-  const fields = positions.map(i => GUNG_FIELD[POS[i]]).filter(Boolean);
-  return fields.length ? ` 특히 <b>${fields.join('</b>·<b>')}</b> 영역에서 변화가 나타나기 쉽습니다.` : '';
-}
-function hapField(positions) {
-  if (!positions) return '';
-  const POS = ['연주', '월주', '일주', '시주'];
-  const fields = positions.map(i => GUNG_FIELD[POS[i]]).filter(Boolean);
-  return fields.length ? ` <b>${fields.join('</b>·<b>')}</b> 영역이 안정되고 인연이 깊어집니다.` : '';
-}
+const POS4 = ['연주', '월주', '일주', '시주'];
+const GUNG_FIELD = { 연주: '집안과 어린 시절', 월주: '직장과 사회활동', 일주: '나 자신과 배우자', 시주: '자식과 노년' };
+const GUNG_FIELD_KID = { 연주: '집안과 어린 시절', 월주: '부모와 학교생활', 일주: '나 자신', 시주: '앞날의 꿈' };
+const fieldsOf = (r, kid) => (r.positions || []).map(i => (kid ? GUNG_FIELD_KID : GUNG_FIELD)[POS4[i]]).filter(Boolean);
+const godsOf = (r) => [...new Set((r.gods || []).filter(g => g && g !== '일간').map(godEasy))];
 
-// 사길신(생해서 살림)·사흉신(극해서 다스림) — 자평진전 순용·역용
-const GOOD_GODS = ['정관', '정재', '편재', '정인', '식신'];
-const BAD_GODS = ['편관', '상관', '겁재', '편인'];
-// 십성이 관장하는 인생 영역(한 단어)
-const GOD_FIELD = { 비겁: '경쟁·동료', 식상: '재능·표현', 재성: '재물·이성', 관성: '직장·명예', 인성: '공부·문서' };
-const godField = (g) => GOD_FIELD[TENGOD_GROUP[g]] || '';
-
-const uniqGods = (r) => [...new Set((r.gods || []).filter(g => g && g !== '일간'))];
-const godWithField = (g) => `${godEasy(g)}(${godField(g)})`;
-
-// 합이 십성에 미치는 작용: 길신은 묶이고(아쉬움), 흉신은 순화(좋음) + 용신/기신 역할
-function hapGodEffect(r) {
-  const gods = uniqGods(r);
-  const roles = r.roles || [];
-  let s = '';
-  if (gods.length) {
-    const good = gods.filter(g => GOOD_GODS.includes(g));
-    const bad = gods.filter(g => BAD_GODS.includes(g));
-    const etc = gods.filter(g => !GOOD_GODS.includes(g) && !BAD_GODS.includes(g));
-    const segs = [];
-    if (good.length) segs.push(`<b>${good.map(godWithField).join('·')}</b>의 복이 한데 묶입니다`);
-    if (bad.length) segs.push(`<b>${bad.map(godEasy).join('·')}</b>의 거친 기운이 순해집니다`);
-    if (etc.length) segs.push(`<b>${etc.map(godEasy).join('·')}</b> 기운이 묶입니다`);
-    s += ' ' + segs.join('; ') + '.';
-  }
-  if (roles.includes('용신') || roles.includes('희신')) s += ' 나에게 도움 되는 기운이 묶여 있어, 그 복을 온전히 쓰려면 합을 풀어주는 운이 와야 시원하게 발현됩니다.';
-  else if (roles.includes('기신')) s += ' 마침 거슬리던 기운이 합으로 묶여(합거), 그 부담이 줄어드는 좋은 작용입니다.';
-  return s;
+// 합 — 결론은 하나만 낸다: 나와의 합 / 도움 되는 기운이 묶임 / 부담 되는 기운이 묶임 / 그냥 어울림
+function hapText(r, kid) {
+  const g = godsOf(r).join(', '), roles = r.roles || [];
+  if ((r.gods || []).includes('일간')) return `나와 <b>${g}</b>의 기운이 서로 끌어당깁니다. 그쪽에 마음이 쏠리기 쉽습니다.`;
+  if (roles.includes('용신') || roles.includes('희신')) return `<b>${g}</b>의 기운이 서로 붙어 있습니다. 나에게 도움이 되는 기운이 묶여 있어, 때가 와야 제 힘을 냅니다.`;
+  if (roles.includes('기신')) return `<b>${g}</b>의 기운이 서로 붙어 있습니다. 부담을 주던 기운이 묶여 부담이 줄어듭니다.`;
+  return `<b>${g}</b>의 기운이 서로 어울립니다. ${fieldsOf(r, kid).join(', ')} 쪽이 안정됩니다.`;
 }
-// 충이 십성에 미치는 작용: 그 영역이 흔들림 + 용신충(흉)/기신충(풀림)
-function chungGodEffect(r) {
-  const gods = uniqGods(r);
-  const roles = r.roles || [];
-  let s = '';
-  if (gods.length) s += ` <b>${gods.map(godWithField).join('·')}</b> 영역이 흔들려 변동이 생기기 쉽습니다.`;
-  if (roles.includes('용신') || roles.includes('희신')) s += ' 하필 도움 되는 기운이 충을 맞으니, 그 시기엔 더욱 신중해야 합니다.';
-  else if (roles.includes('기신')) s += ' 거슬리던 기운이 충으로 흔들려(충거), 오히려 묵은 문제가 풀리기도 합니다.';
+function chungText(r, kid) {
+  const g = godsOf(r).join(', '), roles = r.roles || [];
+  let s = `${g ? `<b>${g}</b>의 기운이 흔들려 ` : ''}${fieldsOf(r, kid).join(', ')} 쪽에 변화가 생기기 쉽습니다.`;
+  if (roles.includes('용신') || roles.includes('희신')) s += ' 나에게 도움이 되는 기운이 부딪히는 것이라 조금 더 신중하면 좋습니다.';
+  else if (roles.includes('기신')) s += ' 부담을 주던 기운이 흔들리는 것이라 묵은 문제가 풀리기도 합니다.';
   return s;
 }
 
-function relDesc(r) {
-  if (r.type === '천간합') return `겉(생각·심리)에서 두 글자가 잘 맞아 <b>${r.result}(${ELEM_HANJA[r.result]})</b> 기운으로 뭉칩니다.${hapGodEffect(r)}${hapField(r.positions)}`;
-  if (r.type === '천간충') return `겉(생각·심리)에서 두 글자가 정면으로 부딪쳐 가치관 충돌이나 마음의 변화가 생깁니다.${chungGodEffect(r)}${chungField(r.positions)}`;
-  if (r.type === '육합') return `현실(사건·관계)에서 두 글자가 어울려 <b>${r.result}(${ELEM_HANJA[r.result]})</b> 기운으로 뭉칩니다.${hapGodEffect(r)}${hapField(r.positions)}`;
-  if (r.type === '지지충') return `현실(사건)에서 두 글자가 부딪쳐 이동·이사·이직 같은 변화가 생기기 쉽습니다.${chungGodEffect(r)}${chungField(r.positions)}`;
-  if (r.type === '삼합' || r.type === '방합') {
-    const grp = r.hapGroup ? ` 일간 기준 <b>${GRP_EASY[r.hapGroup]}</b> 기운이 크게 강해집니다.` : '';
-    return `세 글자가 모여 강한 <b>${r.result}(${ELEM_HANJA[r.result]})</b> 기운 덩어리를 이룹니다.${grp} 이 기운이 사주의 중심축이 되어 인생 전반에 크게 작용합니다.`;
-  }
-  if (r.type === '반합') {
-    const grp = r.hapGroup ? ` (일간 기준 <b>${GRP_EASY[r.hapGroup]}</b> 기운)` : '';
-    return `<b>${r.result}(${ELEM_HANJA[r.result]})</b> 기운으로 부분적으로 뭉쳐, 그 기운이 어느 정도 힘을 받습니다.${grp}`;
-  }
-  if (r.type === '삼형') return `글자끼리 강하게 부딪치는 긴장 관계입니다(형). 다툼·구설·송사가 따를 수 있지만, 법·의료·군경처럼 날카로움을 다루는 일에서는 오히려 강점이 됩니다.`;
-  if (r.type === '상형') return `예의·관계에서 마찰이 생기기 쉬운 긴장(형)입니다.`;
-  if (r.type === '자형') return `같은 글자가 겹쳐 스스로 갈등하기 쉬운 기운(형)입니다. 자기관리가 필요합니다.`;
+function relDesc(r, kid) {
+  if (r.type === '천간합' || r.type === '육합') return hapText(r, kid);
+  if (r.type === '천간충') return `마음이나 생각이 엇갈리는 모양입니다. ${chungText(r, kid)}`;
+  if (r.type === '지지충') return `현실에서 두 글자가 부딪히는 모양입니다. ${chungText(r, kid)}`;
+  const grp = r.hapGroup ? `<b>${GRP_EASY[r.hapGroup]}</b>의 기운` : `${ELEM_WORD[r.result]}의 기운`;
+  if (r.type === '삼합' || r.type === '방합') return `세 글자가 뭉쳐 ${iga(grp.replace(/<\/?b>/g, '')).replace(grp.replace(/<\/?b>/g, ''), grp)} 크게 강해집니다. 인생 전반에 크게 작용합니다.`;
+  if (r.type === '반합') return `두 글자가 뭉쳐 ${iga(grp.replace(/<\/?b>/g, '')).replace(grp.replace(/<\/?b>/g, ''), grp)} 어느 정도 힘을 받습니다.`;
+  if (r.type === '삼형') return kid ? '세 글자가 서로 긴장하는 모양입니다. 다툼이 생기면 말을 가리는 것이 좋습니다.' : '세 글자가 서로 긴장하는 모양입니다. 말다툼이나 시비를 조심하면 좋고, 법·의료·군경처럼 날카로움을 다루는 일에서는 강점이 됩니다.';
+  if (r.type === '상형') return '예의나 관계에서 마찰이 생기기 쉬운 모양입니다.';
+  if (r.type === '자형') return '같은 글자가 겹쳐 스스로 고민이 많아지기 쉽습니다.';
   return '';
 }
 
 export function relationsReading(c) {
-  const rel = c.relations;
-  if (!rel.length) return { lines: ['글자끼리 두드러진 작용(합·충·형)은 없습니다. 직접적인 끌림이나 부딪힘이 적어, 비교적 독립적이고 담백한 구조입니다.'], items: [] };
-  const hap = rel.filter(r => r.kind === '합').length;
-  const chung = rel.filter(r => r.kind === '충').length;
-  const hyeong = rel.filter(r => r.kind === '형').length;
-  const lines = [];
+  const rel = c.relations, kid = kidOf(c);
+  if (!rel.length) return { lines: ['이 앱이 보는 합·충·형은 없습니다. 글자끼리 당기거나 부딪히는 모양이 적습니다.'], items: [] };
+  const n = k => rel.filter(r => r.kind === k).length;
+  const hap = n('합'), clashN = n('충') + n('형');
   const parts = [];
-  if (hap) parts.push(`잘 어울리는 작용(합) ${hap}개`);
-  if (chung) parts.push(`부딪히는 작용(충) ${chung}개`);
-  if (hyeong) parts.push(`긴장하는 작용(형) ${hyeong}개`);
-  let head = `사주 안에 ${parts.join(' · ')}가 있습니다. `;
-  if (hap > chung + hyeong) head += '어울림이 많아 인연·협력의 기운이 강한 편입니다.';
-  else if (chung + hyeong > hap) head += '부딪힘이 많아 변화가 잦고 역동적이며, 그만큼 단련을 통해 성장하는 구조입니다.';
-  else head += '어울림과 부딪힘이 섞여, 만남과 헤어짐·안정과 변화가 교차합니다.';
-  head += ' <span class="rel-tip">(겉=천간은 생각·마음, 속=지지는 현실·사건을 뜻합니다.)</span>';
-  lines.push(head);
-  const items = rel.map(r => ({ kind: r.kind, type: r.type, glyphs: r.glyphs, where: r.where, good: r.good, strong: r.strong, desc: relDesc(r) }));
-  return { lines, items };
+  if (hap) parts.push(`잘 어울리는 사이 ${hap}개`);
+  if (n('충')) parts.push(`부딪히는 사이 ${n('충')}개`);
+  if (n('형')) parts.push(`긴장하는 사이 ${n('형')}개`);
+  let head = `${iga(parts.join(', '))} 있습니다. `;
+  if (hap >= clashN + 2) head += '어울림이 많아 인연과 협력의 기운이 강한 편입니다.';
+  else if (clashN >= hap + 2) head += '부딪힘이 많아 변화가 잦고 활동적인 편입니다.';
+  else if (!clashN) head += '사람과 어울리는 힘이 있는 편입니다.';
+  else if (!hap) head += '때때로 변화가 생기기 쉬운 편입니다.';
+  else head += '어울림과 부딪힘이 섞여 안정과 변화가 번갈아 나타나는 편입니다.';
+  return { lines: [head], items: rel.map(r => ({ kind: r.kind, type: r.type, glyphs: r.glyphs, where: r.where, result: r.result, good: r.good, strong: r.strong, desc: relDesc(r, kid) })) };
 }
 
 // ───────────────────────── 궁합 ─────────────────────────
@@ -491,30 +487,45 @@ export function compatibilityReading(A, B) {
   else head += '서로 다른 점이 많은 편이라, 이해와 배려의 노력이 많이 필요한 관계입니다.';
   lines.push(head);
 
-  const grpMeaning = g2 => ({ 비겁: '친구·동료처럼 편한 사이', 식상: '내가 돌봐주고 챙기게 되는 상대', 재성: '내가 아끼고 이끌고 싶은 상대(남성에겐 이성)', 관성: '나를 이끌고 기대게 하는 상대(여성에겐 이성)', 인성: '배움과 보살핌을 주는 윗사람 같은 상대' }[TENGOD_GROUP[g2]]);
+  const minor = A.curAge < 19 || B.curAge < 19, romance = !minor && A.gender !== B.gender;
+  const grpMeaning = g2 => ({ 비겁: '친구나 동료처럼 편한 사이', 식상: '내가 돌보고 챙기게 되는 상대', 재성: '내가 아끼고 이끌고 싶은 상대', 관성: '나를 이끌어 주고 기대게 하는 상대', 인성: '배움과 보살핌을 주는 윗사람 같은 상대' }[TENGOD_GROUP[g2]]);
+  // 동성이거나 한쪽이 미성년이면 이성·부부 문장을 쓰지 않는다
+  const spouseLine = !romance ? '' : cp.sipseong.spouseMatch ? '한쪽이 이끌고 한쪽이 기대는 사이입니다. 전통 풀이에서는 부부 인연이 깊은 조합으로도 봅니다.' : cp.sipseong.spouseDesc;
+  const heart = minor ? HEART_MINOR[cp.branch.rel] : cp.branch.desc;
+  const hourMissing = [A, B].map((x, i) => (x.input && x.input.hourUnknown ? ['나', '상대방'][i] : null)).filter(Boolean);
 
   const sections = [
     { title: '본바탕 궁합', icon: 'fa-user-group', score: cp.stem.score, head: cp.stem.rel, body: cp.stem.desc },
-    { title: '마음 자리 궁합', icon: 'fa-heart', score: cp.branch.score, head: cp.branch.rel, body: cp.branch.desc },
+    { title: '마음 자리 궁합', icon: 'fa-heart', score: cp.branch.score, head: cp.branch.rel, body: heart },
     {
       title: '서로 채워주는 기운', icon: 'fa-puzzle-piece', score: cp.complement.score,
-      head: cp.complement.count ? `${cp.complement.count}가지 기운을 보완` : '비슷한 구성',
-      body: complementText(cp),
+      head: cp.complement.count ? `${cp.complement.count}가지 기운을 채워 줌` : similar(A, B) ? '비슷한 구성' : '채워 주는 기운은 없음',
+      body: complementText(cp, similar(A, B)),
     },
     {
       title: '서로에게 어떤 존재인가', icon: 'fa-arrows-left-right', score: null,
       head: `상대는 나에게 ‘${godEasy(cp.sipseong.aToB)}’, 나는 상대에게 ‘${godEasy(cp.sipseong.bToA)}’`,
-      body: `상대는 나에게 <b>${grpMeaning(cp.sipseong.aToB)}</b>입니다.<br>나는 상대에게 <b>${grpMeaning(cp.sipseong.bToA)}</b>입니다.${cp.sipseong.spouseDesc ? '<br>' + cp.sipseong.spouseDesc : ''}`,
+      body: `나에게 상대는 <b>‘${grpMeaning(cp.sipseong.aToB)}’</b>입니다.<br>상대에게 나는 <b>‘${grpMeaning(cp.sipseong.bToA)}’</b>입니다.${spouseLine ? '<br>' + spouseLine : ''}`,
     },
   ];
 
-  return { score: cp.score, grade: g, lines, sections, cp };
+  const note = hourMissing.length ? `${hourMissing.join('와 ')}의 태어난 시간을 몰라 여섯 글자로만 봤습니다. 시간을 알면 점수가 달라질 수 있습니다.` : '';
+  return { score: cp.score, grade: g, lines, sections, note, cp };
 }
 
-function complementText(cp) {
+const HEART_MINOR = {
+  '마음 자리가 딱 맞음': '마음 자리가 서로 잘 맞습니다. 함께 있으면 편안합니다.',
+  '마음 자리가 부딪힘': '마음 자리가 서로 부딪힙니다. 서로의 공간을 존중하는 노력이 필요합니다.',
+  '생활 코드가 같음': '생활 습관과 취향이 잘 맞습니다.',
+  무난함: '크게 끌리거나 부딪히는 모양은 아닙니다. 무난하고 담담한 관계로 봅니다.',
+};
+// 다섯 기운의 개수 차이가 작으면 비슷한 구성
+const similar = (A, B) => Object.keys(A.elementCount).reduce((n, k) => n + Math.abs(A.elementCount[k] - B.elementCount[k]), 0) < 6;
+const words = els => els.map(e => ELEM_WORD[e]).join('·');
+function complementText(cp, same) {
   const parts = [];
-  if (cp.complement.bFillsA.length) parts.push(`상대가 나의 부족한 <b>${cp.complement.bFillsA.join('·')}</b> 기운을 채워줍니다`);
-  if (cp.complement.aFillsB.length) parts.push(`내가 상대의 부족한 <b>${cp.complement.aFillsB.join('·')}</b> 기운을 채워줍니다`);
-  if (parts.length) return parts.join('. ') + '. 서로의 빈 곳을 메워 주는 좋은 조합입니다.';
-  return '두 사람의 기운 구성이 비슷해, 채워주기보다는 공감대와 비슷한 생활 리듬이 강점인 관계입니다.';
+  if (cp.complement.bFillsA.length) parts.push(`상대에게는 나에게 없는 <b>${words(cp.complement.bFillsA)}</b>의 기운이 있습니다.`);
+  if (cp.complement.aFillsB.length) parts.push(`나에게는 상대에게 없는 <b>${words(cp.complement.aFillsB)}</b>의 기운이 있습니다.`);
+  if (parts.length) return parts.join(' ') + ' 서로 없는 것을 채워 주는 조합입니다.';
+  return same ? '두 사람의 기운 구성이 비슷합니다. 채워 주기보다는 공감대와 비슷한 생활 리듬이 강점입니다.' : '서로 없는 기운을 채워 주는 조합은 아닙니다. 다른 점을 알아 두면 도움이 됩니다.';
 }

@@ -1,6 +1,6 @@
 // 오프라인 캐싱용 서비스 워커
 // 코드를 수정하면 CACHE 버전을 올려야 사용자에게 새 버전이 반영됩니다.
-const CACHE = 'saju-v24';
+const CACHE = 'saju-v25';
 const ASSETS = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const ASSETS = [
   './app.js',
   './saju_engine.mjs',
   './saju_text.mjs',
+  './plain.mjs',
   './saju_descriptions.mjs',
   './manseryeok.mjs',
   './solar_terms.mjs',
@@ -30,8 +31,10 @@ const ASSETS = [
 //       사주는 완전 오프라인 동작, 관상·수상의 사진 인식은 인터넷이 필요합니다.
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).catch(() => {}));
-  self.skipWaiting();
+  // 하나라도 못 받으면 설치를 실패시켜 옛 버전을 그대로 쓴다(새 캐시가 완성된 뒤에만 옛 캐시를 지움)
+  e.waitUntil(caches.open(CACHE)
+    .then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {

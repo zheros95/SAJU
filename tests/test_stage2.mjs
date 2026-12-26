@@ -29,7 +29,10 @@ const allText = [...intg.lines, ...intg.sections.map(s => s.body)].join(' ');
 ok(!/개운\(開運\)형|상생\(相生\)이라|다면적|세 결이 모여/.test(allText), '근거 약한 통합 문장 제거');
 ok(intg.sources.length === 3 && intg.sources.every(s => s.conclusion && s.basis && s.limits), '체계별 결론·근거·한계 3건');
 intg = readIntegration({ saju, face, palm: null, sajuProfile: null });
-ok(intg.compare.find(c => c.topic.startsWith('관상')).verdict === '판단 불가', '수상 없음 → 관상 vs 수상 판단 불가');
+ok(intg.compare.length === 1 && intg.compare[0].topic === '사주와 관상', '고른 체계끼리만 비교');
+ok(intg.lines[0].startsWith('두 가지'), '두 가지만 고르면 두 가지라고 표시');
+const tie = readIntegration({ saju: { ...saju, elementCount: { 목: 2, 화: 2, 토: 2, 금: 1, 수: 1 } }, face, palm: null, sajuProfile: null });
+ok(tie.compare[0].verdict === '판단 불가' && tie.sources[0].conclusion.includes('목(木)·화(火)·토(土)'), '오행 동률 → 모두 표시, 비교는 판단 불가');
 const palm2 = readPalmistry({ side: 'right', dominant: 'right', handType: 'air' }); // 목
 intg = readIntegration({ saju: null, face: { ...face, element: '목' }, palm: palm2, sajuProfile: null });
 ok(intg.compare[0].verdict === '일치' && intg.lines.some(l => l.includes('독립된 교차검증이 아닙니다')), '일치 시 교차검증 아님 고지');

@@ -1,12 +1,13 @@
-import { buildChart } from './saju_engine.mjs?v=14';
-import * as T from './saju_text.mjs?v=15';
-import { dayMasterDescriptions } from './saju_descriptions.mjs?v=10';
-import { PALM_QUESTIONS, readPalmistry, detectHandType, palmGuide } from './palmistry.mjs?v=9';
+import { buildChart, leapMonthStart } from './saju_engine.mjs?v=15';
+import * as T from './saju_text.mjs?v=16';
+import { LEVEL_EASY, ELEM_WORD } from './plain.mjs?v=1';
+import { dayMasterDescriptions } from './saju_descriptions.mjs?v=11';
+import { PALM_QUESTIONS, readPalmistry, detectHandType, palmGuide } from './palmistry.mjs?v=10';
 import { FACE_QUESTIONS, FACE_PRIMER, YUNYEON } from './physiognomy_text.mjs?v=1';
 import { PALM_PRIMER } from './palmistry_text.mjs?v=1';
 import { isMobileDevice, normalizeImage, openCameraModal } from './camera.mjs?v=1';
-import { readIntegration } from './integration.mjs?v=6';
-import { annotate, easySummaryCard } from './glossary.mjs?v=3';
+import { readIntegration } from './integration.mjs?v=7';
+import { annotate, termList } from './glossary.mjs?v=4';
 
 // ───────── 오행 색상 ─────────
 const ELEM_COLOR = { 목: '#5cc46a', 화: '#f0584b', 토: '#e0a93a', 금: '#e8ebef', 수: '#4aa3f0' };
@@ -26,7 +27,7 @@ function setOptions(sel, opts) {
 }
 
 function hourLabel(h) {
-  if (h === 0) return '밤 12시 (자정)';
+  if (h === 0) return '0시 (자정, 하루의 시작)';
   if (h === 12) return '낮 12시 (정오)';
   if (h < 12) return `오전 ${h}시`;
   return `오후 ${h - 12}시`;
@@ -42,6 +43,26 @@ function updateDays(sfx) {
   const days = [{ v: '', t: '일', disabled: true, sel: true }];
   for (let d = 1; d <= max; d++) days.push({ v: d, t: d + '일' });
   setOptions(byId('birth-day' + sfx), days);
+}
+
+// 고른 음력 달이 그해에 두 번 있었을 때만 평달·윤달을 묻는다
+function updateLeap(sfx) {
+  const y = parseInt(byId('birth-year' + sfx).value, 10), m = parseInt(byId('birth-month' + sfx).value, 10);
+  const lunar = document.querySelector(`input[name="calendarType${sfx}"]:checked`).value === 'lunar';
+  const start = lunar && y && m ? leapMonthStart(y, m) : null;
+  byId('leap-month-wrapper' + sfx).classList.toggle('hidden', !start);
+  if (start) byId('leap-note' + sfx).textContent = `${y}년에는 음력 ${m}월이 두 번 있었어요. 나중에 온 ${m}월(윤달)은 양력 ${start.month}월 ${start.day}일에 시작했습니다. 잘 모르겠으면 ‘먼저 온 달’로 두세요.`;
+  else document.querySelector(`input[name="isLeap${sfx}"][value="false"]`).checked = true;
+}
+
+// 고른 내용을 한 줄로 다시 보여 준다
+function updateConfirm(sfx) {
+  const v = id => byId(id + sfx).value, pick = n => document.querySelector(`input[name="${n}${sfx}"]:checked`)?.value;
+  const el = byId('confirm' + sfx);
+  if (!v('birth-month') || !v('birth-day')) { el.textContent = ''; return; }
+  const h = v('birth-hour'), mi = v('birth-minute');
+  const g = { male: '남성', female: '여성' }[pick('gender')] || '성별을 골라 주세요';
+  el.innerHTML = `입력 확인: <b>${pick('calendarType') === 'lunar' ? '음력' : '양력'} ${v('birth-year')}년 ${v('birth-month')}월${pick('isLeap') === 'true' ? '(윤달)' : ''} ${v('birth-day')}일 · ${h === '' ? '시간 모름' : hourLabel(+h).replace(/ \(.*/, '') + (+mi ? ` ${mi}분` : '')} · ${g}</b>`;
 }
 
 function updateMinuteState(sfx) {
@@ -73,14 +94,9 @@ function populatePerson(sfx) {
 
 ['', '2'].forEach(sfx => {
   populatePerson(sfx);
-  document.querySelectorAll(`input[name="calendarType${sfx}"]`).forEach(r =>
-    r.addEventListener('change', function () {
-      byId('leap-month-wrapper' + sfx).classList.toggle('hidden', this.value !== 'lunar');
-      updateDays(sfx);
-    }));
-  byId('birth-year' + sfx).addEventListener('change', () => updateDays(sfx));
-  byId('birth-month' + sfx).addEventListener('change', () => updateDays(sfx));
-  byId('birth-hour' + sfx).addEventListener('change', () => updateMinuteState(sfx));
+  byId('person' + (sfx || '1')).addEventListener('change', () => {
+    updateDays(sfx); updateMinuteState(sfx); updateLeap(sfx); updateConfirm(sfx);
+  });
 });
 
 // 혼자/궁합 모드 토글
@@ -100,6 +116,11 @@ function syncViewSections() {
   byId('saju-section').classList.toggle('hidden', !v.includes('saju'));
   byId('face-block').classList.toggle('hidden', !v.includes('gwansang'));
   byId('palm-block').classList.toggle('hidden', !v.includes('susang'));
+  // 사주를 끄면 궁합도 볼 수 없으므로 혼자 보기로 되돌린다
+  if (!v.includes('saju')) {
+    const solo = document.querySelector('input[name="mode"][value="solo"]');
+    if (!solo.checked) { solo.checked = true; solo.dispatchEvent(new Event('change', { bubbles: true })); }
+  }
   if (v.includes('susang')) ensurePalmSurvey();
   if (v.includes('gwansang')) ensureFaceSurvey();
 }
@@ -131,7 +152,7 @@ function ensurePalmSurvey() {
   const basic = PALM_QUESTIONS.filter(q => !q.more), more = PALM_QUESTIONS.filter(q => q.more);
   const html = `<div class="palm-survey">
     <p class="mini-note">손 모양과 손가락 길이는 사진에서 <b>자동으로 잽니다</b>. 손금은 사진이나 실제 손을 보며 골라 주세요. 번호(①~⑥)는 사진 위 안내선의 번호와 같습니다. <b>‘모르겠다’나 빈 항목은 ‘없다’로 보지 않고 판단 보류</b>로 처리합니다.</p>
-    <p id="hand-auto-status" class="hand-auto-status hidden"></p>
+    <p id="hand-auto-status" class="hand-auto-status hidden" role="status"></p>
     ${basic.map(q => questionHtml(q, 'palm')).join('')}
     <details class="survey-more"><summary>더 자세히 보기 — 보조선·무늬·언덕 (선택, ${more.length}문항)</summary>
       <div class="survey-more-body">${more.map(q => questionHtml(q, 'palm')).join('')}</div>
@@ -146,7 +167,7 @@ let _faceSurveyReady = false;
 function ensureFaceSurvey() {
   if (_faceSurveyReady) return;
   const html = `<div class="palm-survey">
-    <p id="face-auto-status" class="hand-auto-status hidden"></p>
+    <p id="face-auto-status" class="hand-auto-status hidden" role="status"></p>
     <details class="survey-more"><summary>사진으로 못 재는 부위 직접 고르기 — 이마·귀·코끝 등 (선택, ${FACE_QUESTIONS.length}문항)</summary>
       <div class="survey-more-body">
         <p class="mini-note">이마 머리선, 귀, 살집은 사진에서 잴 수 없습니다. 고른 항목만 풀이에 더하고, 비워 둔 항목은 풀이하지 않습니다.</p>
@@ -267,7 +288,7 @@ function drawPalmOverlay(guide, lm) {
 }
 
 // ── 얼굴 사진: 올리는 즉시 메시 인식 → 안내선·촬영 품질 안내 ──
-let faceDet = null, faceDetectPromise = null, faceApi = null;
+let faceDet = null, faceDetectPromise = null, faceApi = null, faceTok = 0;
 function setFaceStatus(html) {
   const el = byId('face-auto-status');
   if (el) { el.innerHTML = html; el.classList.remove('hidden'); }
@@ -275,6 +296,7 @@ function setFaceStatus(html) {
 photoHooks.face = () => {
   ensureFaceSurvey();
   faceDet = null;
+  const tok = ++faceTok; // 사진을 또 바꾸면 앞 사진의 결과는 버린다
   setFaceStatus('🤖 얼굴 인식 중… (처음에는 모델을 내려받느라 조금 걸립니다)');
   faceDetectPromise = (async () => {
     const img = byId('face-preview');
@@ -285,6 +307,7 @@ photoHooks.face = () => {
         faceApi.detectFace(img),
         new Promise((_, rej) => setTimeout(() => rej(new Error('face-detect timeout')), 40000)),
       ]);
+      if (tok !== faceTok) return;
       if (!det) { setFaceStatus('🙂 사진에서 얼굴을 찾지 못했어요. 정면·밝은 곳에서 다시 찍어 주세요.'); return; }
       faceDet = det;
       drawFaceOverlay(faceApi.faceGuide(det));
@@ -295,6 +318,7 @@ photoHooks.face = () => {
       setFaceStatus(`🤖 얼굴 인식 완료 — 추정 얼굴형 <b>${shape.weak ? '고른 형(계란형)' : shape.name}</b>. 노란 선이 윤곽, 파란 선이 눈썹·눈·코·입, 점선이 삼정 구분선입니다. 선이 얼굴과 어긋나 있으면 다시 찍어 주세요.${warn}`);
     } catch (e) {
       console.error(e);
+      if (tok !== faceTok) return;
       setFaceStatus('얼굴 인식 모듈을 불러오지 못했어요. 인터넷 연결을 확인하고 사진을 다시 올려 주세요.');
     }
   })();
@@ -313,10 +337,27 @@ function setAutoQuestionsHidden(hidden) {
   });
 }
 let handAuto = null;
+let handTok = 0;
+let handFilled = {}; // 사진 인식이 대신 골라 둔 답 { side, handType }
+function fillAuto(qid, v) {
+  const r = document.querySelector(`input[name="palm-${qid}"][value="${v}"]`);
+  if (r) { r.checked = true; handFilled[qid] = v; }
+}
+// 새 사진을 올리면 앞 사진이 채운 답만 지운다(직접 고친 답은 그대로)
+function clearAuto() {
+  Object.entries(handFilled).forEach(([qid, v]) => {
+    const r = document.querySelector(`input[name="palm-${qid}"][value="${v}"]`);
+    if (r && r.checked) r.checked = false;
+  });
+  handFilled = {};
+}
 let handDetectPromise = null; // 제출이 자동판별 완료를 기다리도록 추적 (경쟁상태 방지)
 photoHooks.palm = () => {
   ensurePalmSurvey();
   handAuto = null;
+  clearAuto();
+  setAutoQuestionsHidden(false);
+  const tok = ++handTok;
   setHandAutoStatus('🤖 손 인식 중… (처음에는 모델을 내려받느라 조금 걸립니다)');
   handDetectPromise = (async () => {
     const img = byId('palm-preview');
@@ -327,13 +368,12 @@ photoHooks.palm = () => {
         detectHandType(img),
         new Promise((_, rej) => setTimeout(() => rej(new Error('hand-detect timeout')), 30000)),
       ]);
+      if (tok !== handTok) return;
       if (r && r.type) {
         handAuto = r;
         drawPalmOverlay(palmGuide(r.lm), r.lm);
-        const radio = document.querySelector(`input[name="palm-handType"][value="${r.type}"]`);
-        if (radio) radio.checked = true;
-        const sideRadio = document.querySelector(`input[name="palm-side"][value="${r.side}"]`);
-        if (sideRadio) sideRadio.checked = true;
+        fillAuto('handType', r.type);
+        fillAuto('side', r.side);
         // 자동 인식된 질문(좌우손·손모양)은 숨기고, 원하면 펼쳐서 고치게
         setAutoQuestionsHidden(true);
         const notes = [];
@@ -350,6 +390,7 @@ photoHooks.palm = () => {
       }
     } catch (e) {
       console.error(e);
+      if (tok !== handTok) return;
       setAutoQuestionsHidden(false);
       setHandAutoStatus('손 자동 인식은 건너뛰고, 아래에서 직접 골라 주세요.');
     }
@@ -362,15 +403,24 @@ function readPerson(sfx) {
   const day = parseInt(byId('birth-day' + sfx).value, 10);
   if (!year || !month || !day) return null;
   if (year < 1900 || year > 2050) return { error: '1900~2050년 출생만 계산할 수 있습니다.' };
-  if (new Date(year, month - 1, day) > new Date()) return { error: '미래 날짜는 입력할 수 없습니다. 생년월일을 확인해 주세요.' };
   const hv = byId('birth-hour' + sfx).value;
   const hourUnknown = hv === '';
   const hour = hourUnknown ? 12 : parseInt(hv, 10);
   const minute = hourUnknown ? 0 : (parseInt(byId('birth-minute' + sfx).value, 10) || 0);
   const isLunar = document.querySelector(`input[name="calendarType${sfx}"]:checked`).value === 'lunar';
   const isLeap = document.querySelector(`input[name="isLeap${sfx}"]:checked`).value === 'true';
-  const gender = document.querySelector(`input[name="gender${sfx}"]:checked`).value;
+  const gender = document.querySelector(`input[name="gender${sfx}"]:checked`)?.value;
+  if (!gender) return { error: '성별을 골라 주세요.' };
   return { year, month, day, hour, minute, isLunar, isLeap, gender, hourUnknown };
+}
+
+// 입력 → 명식. 음력은 양력으로 바꾼 뒤에 미래인지 본다.
+function chartOf(p) {
+  const c = buildChart(p), s = c.solar, n = new Date();
+  if (Date.UTC(s.year, s.month - 1, s.day) > Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()))
+    throw Object.assign(new Error('아직 오지 않은 날짜입니다. 생년월일을 확인해 주세요.'), { user: true });
+  c.input = p;
+  return c;
 }
 
 // ───────── 제출 ─────────
@@ -378,8 +428,14 @@ document.getElementById('saju-form').addEventListener('submit', async function (
   e.preventDefault();
   const views = selectedViews();
   if (!views.length) { alert('무엇을 볼지 하나 이상 선택해 주세요.'); return; }
-  if (views.includes('gwansang') && !uploadedImages.face) { alert('관상을 보려면 얼굴 사진을 올려주세요.'); return; }
-  if (views.includes('susang') && !uploadedImages.palm) { alert('수상을 보려면 손바닥 사진을 올려주세요.'); return; }
+  const mode = document.querySelector('input[name="mode"]:checked').value;
+  // 궁합은 사주만 골랐을 때 볼 수 있다 — 사진을 요구하기 전에 먼저 알린다
+  if (mode === 'couple' && views.length > 1) {
+    alert('궁합은 [전통사주]만 골랐을 때 볼 수 있어요.\n관상·수상을 끄고 다시 눌러 주세요.');
+    return;
+  }
+  if (views.includes('gwansang') && !uploadedImages.face) { alert('관상을 보려면 얼굴 사진을 올려 주세요.'); return; }
+  if (views.includes('susang') && !uploadedImages.palm) { alert('수상을 보려면 손바닥 사진을 올려 주세요.'); return; }
 
   const btn = e.target.querySelector('.submit-btn');
   const origLabel = btn.innerHTML;
@@ -387,32 +443,23 @@ document.getElementById('saju-form').addEventListener('submit', async function (
   const clearBusy = () => { btn.disabled = false; btn.innerHTML = origLabel; };
 
   try {
-    const mode = document.querySelector('input[name="mode"]:checked').value;
-
-    // 궁합은 '전통사주 단독'만 지원 — 복합 선택 시 상대방 정보가 무시되는 일이 없도록 명시적으로 안내
-    if (mode === 'couple' && (!views.includes('saju') || views.length > 1)) {
-      alert('💕 궁합 보기는 [전통사주]만 단독 선택했을 때 지원돼요.\n관상·수상을 끄고 다시 눌러 주세요. (관상·수상은 혼자 보기에서 이용 가능)');
-      return;
-    }
-
     // ── 사주 ──
     let saju = null;
     if (views.includes('saju')) {
       const p1 = readPerson('');
       if (!p1) { alert('태어난 해 · 월 · 일을 모두 선택해 주세요.'); return; }
       if (p1.error) { alert(p1.error); return; }
-      // 궁합은 '전통사주만' 선택했을 때만 (관상·수상과 함께면 혼자보기로 처리)
-      if (mode === 'couple' && views.length === 1) {
+      if (mode === 'couple') {
         const p2 = readPerson('2');
         if (!p2) { alert('상대방의 태어난 해 · 월 · 일을 모두 선택해 주세요.'); return; }
         if (p2.error) { alert('상대방: ' + p2.error); return; }
-        const A = buildChart(p1), B = buildChart(p2);
-        A.input = p1; B.input = p2;
+        const A = chartOf(p1);
+        let B;
+        try { B = chartOf(p2); } catch (err) { throw Object.assign(new Error('상대방: ' + err.message), { user: true }); }
         renderCouple(A, B);
         return;
       }
-      saju = buildChart(p1);
-      saju.input = p1;
+      saju = chartOf(p1);
     }
 
     // ── 관상 (얼굴 메시 인식은 사진을 올릴 때 이미 시작됨) ──
@@ -436,7 +483,13 @@ document.getElementById('saju-form').addEventListener('submit', async function (
         setBusy('손 사진 분석 중…');
         await handDetectPromise.catch(() => {});
       }
-      palm = readPalmistry(readPalmAnswers(), handAuto);
+      const answers = readPalmAnswers();
+      if (!handAuto && !Object.values(answers).some(v => v !== 'unknown')) {
+        clearBusy();
+        alert('사진에서 손을 찾지 못했고 고른 항목도 없어요. 다시 찍거나, 아래 질문에서 하나 이상 골라 주세요.');
+        return;
+      }
+      palm = readPalmistry(answers, handAuto);
       palm.photo = snapshotWithOverlay('palm', handAuto && handAuto.lm, 0.15);
     }
 
@@ -449,9 +502,9 @@ document.getElementById('saju-form').addEventListener('submit', async function (
     clearBusy();
     renderResults({ saju, face, palm, integration });
   } catch (err) {
-    console.error(err);
+    if (!err.user) console.error(err);
     clearBusy();
-    alert('분석 중 문제가 발생했습니다: ' + (err.message || err));
+    alert(err.user || /^\d+년/.test(err.message || '') ? err.message : '분석 중 문제가 발생했습니다: ' + (err.message || err));
   }
 });
 
@@ -472,19 +525,30 @@ const CAPTURE_SCALE = 3;             // 1260px 폭 → A4에서 약 150dpi
 function pageBreaks(root) {
   const top0 = root.getBoundingClientRect().top;
   const total = root.scrollHeight;
+  // 제목만 쪽 끝에 남거나 타임라인 가운데가 잘리지 않게, 그런 자리는 후보에서 뺀다
+  const HEADS = 'h2, h3, summary, .cap-title, .deep-title, .luck-head, .cp-sec-head, .pr-head, .rel-top, .read-head, .it-t, .gauge';
+  const stuck = el => {
+    if (el.parentElement.closest('.timeline, .eight, .pillars-grid')) return true;
+    for (let e = el; e !== root; e = e.parentElement) {
+      let prev = e.previousElementSibling;
+      while (prev && !prev.offsetHeight) prev = prev.previousElementSibling;
+      if (prev) return prev.matches(HEADS);
+    }
+    return false;
+  };
   const tops = sel => [...new Set([...root.querySelectorAll(sel)]
-    .filter(el => el.offsetHeight > 0)
+    .filter(el => el.offsetHeight > 0 && !stuck(el))
     .map(el => Math.round(el.getBoundingClientRect().top - top0 - 6)))]
     .filter(y => y > 0 && y < total).sort((x, y) => x - y);
   const major = tops('header, .card, .tab-panel > *, #couple-result > *');               // 카드 경계
-  const minor = tops('.card p, .card li, .card tr, .card h3, .card h4, .card .jmeta, .card > div > div'); // 문단 경계
+  const minor = tops('.card p, .card li, .card tr, .card h3, .card h4, .card .jmeta, .card .timeline, .card .prof > div, .card .pr-block, .card .rel-chip, .card .sinsal-chip, .card > div > div'); // 문단 경계
   const pages = [];
   let start = 0;
   while (start < total - 4) {
     const limit = start + PAGE_MAX_H;
     if (limit >= total) { pages.push([start, total]); break; }
-    const pick = list => list.filter(c => c > start + PAGE_MAX_H * 0.45 && c <= limit).pop();
-    const end = pick(major) || pick(minor) || limit;
+    const pick = (list, min) => list.filter(c => c > start + PAGE_MAX_H * min && c <= limit).pop();
+    const end = pick(major, 0.7) || pick(minor, 0.7) || pick(major, 0.4) || pick(minor, 0.4) || limit;
     pages.push([start, end]);
     start = end;
   }
@@ -534,6 +598,7 @@ function loadScript(src) {
     document.head.appendChild(s);
   });
 }
+const ensureHtml2canvas = async () => { if (!window.html2canvas) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'); };
 async function ensureJsPDF() {
   if (!window.jspdf) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
   return window.jspdf.jsPDF;
@@ -591,13 +656,18 @@ function showPdfSheet(blob, filename, pageCount) {
 }
 
 async function saveAsPdf(btn, base, prepare) {
-  if (!window.html2canvas) { alert('저장 모듈을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'); return; }
   const orig = btn.innerHTML;
   btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> PDF 만드는 중...';
   btn.disabled = true;
-  const restore = prepare();
+  try { await ensureHtml2canvas(); await ensureJsPDF(); } catch (e) {
+    console.error(e);
+    btn.innerHTML = orig; btn.disabled = false;
+    alert('저장 기능을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.');
+    return;
+  }
   const scrollY = window.scrollY;
-  document.body.classList.add('capture-mode');
+  document.body.classList.add('capture-mode'); // 화면을 펼치기 전에 애니메이션부터 끈다
+  const restore = prepare();
   void document.querySelector('.glass-container').offsetWidth; // 레이아웃 즉시 반영
   await new Promise(r => setTimeout(r, 30));
   let imgs = null;
@@ -625,24 +695,15 @@ async function saveAsPdf(btn, base, prepare) {
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 document.getElementById('save-btn').addEventListener('click', () => {
-  saveAsPdf(document.getElementById('save-btn'), `사주명식_${today()}`, () => {
-    // 모든 탭을 펼쳐서 캡처
-    const panels = [...document.querySelectorAll('.tab-panel')];
-    const hiddenState = panels.map(p => p.classList.contains('hidden'));
-    const tabs = document.querySelector('.tabs');
-    const btns = document.querySelector('.result-btns');
+  saveAsPdf(document.getElementById('save-btn'), `사주풀이_${today()}`, () => {
+    // 모든 탭과 접어 둔 칸을 펼쳐서 싣는다
+    const panels = [...document.querySelectorAll('.tab-panel')].filter(p => p.classList.contains('hidden') && p.childElementCount);
+    const folds = [...document.querySelectorAll('#result-section details')].filter(d => !d.open);
     panels.forEach(p => p.classList.remove('hidden'));
-    tabs.style.display = 'none';
-    btns.style.display = 'none';
-    // 접어 둔 해설도 PDF에는 펼쳐서 싣는다
-    const folds = [...document.querySelectorAll('#result-section details')];
-    const foldState = folds.map(d => d.open);
     folds.forEach(d => { d.open = true; });
     return () => {
-      folds.forEach((d, i) => { d.open = foldState[i]; });
-      panels.forEach((p, i) => { if (hiddenState[i]) p.classList.add('hidden'); });
-      tabs.style.display = '';
-      btns.style.display = '';
+      folds.forEach(d => { d.open = false; });
+      panels.forEach(p => p.classList.add('hidden'));
     };
   });
 });
@@ -655,79 +716,85 @@ document.getElementById('couple-reset-btn').addEventListener('click', () => {
 });
 
 document.getElementById('couple-save-btn').addEventListener('click', () => {
-  saveAsPdf(document.getElementById('couple-save-btn'), `궁합_${today()}`, () => {
-    const btns = document.querySelector('#couple-result .result-btns');
-    btns.style.display = 'none';
-    return () => { btns.style.display = ''; };
-  });
+  saveAsPdf(document.getElementById('couple-save-btn'), `궁합_${today()}`, () => () => {});
 });
-// 쉬운 풀이 토글 (양쪽 체크박스 동기화, 끄면 .easy 전체 숨김)
-document.querySelectorAll('.easy-toggle-input').forEach(cb =>
-  cb.addEventListener('change', function () {
-    document.querySelectorAll('.easy-toggle-input').forEach(o => { o.checked = this.checked; });
-    document.body.classList.toggle('easy-off', !this.checked);
-  }));
+// 용어 풀이 켜고 끄기 — 용어 풀이가 붙은 탭에서만 보인다
+const easyBar = document.querySelector('.easy-bar');
+easyBar.querySelector('input').addEventListener('change', function () { document.body.classList.toggle('easy-off', !this.checked); });
 
 // 탭 전환
-document.querySelectorAll('.tab-btn').forEach(btn =>
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
-    document.querySelectorAll('.tab-panel').forEach(p =>
-      p.classList.toggle('hidden', p.id !== 'tab-' + btn.dataset.tab));
-  }));
+function showTab(tab, { scroll = true, target = null } = {}) {
+  document.querySelectorAll('.tab-btn').forEach(b => {
+    const on = b.dataset.tab === tab;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on);
+    b.tabIndex = on ? 0 : -1;
+  });
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('hidden', p.id !== 'tab-' + tab));
+  const panel = byId('tab-' + tab);
+  easyBar.classList.toggle('hidden', !panel.querySelector('.easy'));
+  panel.insertBefore(easyBar, panel.querySelector('.deep-title')?.nextSibling || panel.firstChild);
+  // 타임라인은 지금 칸이 가운데 오게 밀어 둔다
+  panel.querySelectorAll('.timeline').forEach(tl => {
+    const cur = tl.querySelector('.current');
+    if (cur) tl.scrollLeft += cur.getBoundingClientRect().left - tl.getBoundingClientRect().left - (tl.clientWidth - cur.offsetWidth) / 2;
+  });
+  if (scroll) (target && byId(target) || byId('tabs-top')).scrollIntoView({ block: 'start' });
+}
+const visibleTabs = () => [...document.querySelectorAll('.tab-btn:not(.hidden)')];
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => showTab(btn.dataset.tab));
+  btn.addEventListener('keydown', e => {
+    const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!d) return;
+    const list = visibleTabs(), next = list[(list.indexOf(btn) + d + list.length) % list.length];
+    showTab(next.dataset.tab, { scroll: false }); next.focus();
+  });
+});
+byId('result-section').addEventListener('click', e => {
+  const go = e.target.closest('[data-go]');
+  if (go) showTab(go.dataset.go, { target: go.dataset.target });
+});
 
 // ───────── 렌더 ─────────
 function setTabVisible(tab, on) {
   document.querySelector(`.tab-btn[data-tab="${tab}"]`).classList.toggle('hidden', !on);
 }
 
+const TAB_NAME = { chart: '나는 어떤 사람', luck: '돈·일·사랑·건강', time: '올해와 앞으로', gwansang: '관상', susang: '수상', integration: '나란히 보기' };
 function renderResults({ saju, face, palm, integration }) {
   document.getElementById('saju-form').classList.add('hidden');
   document.getElementById('couple-result').classList.add('hidden');
   document.getElementById('result-section').classList.remove('hidden');
 
-  // 헤더·오늘 배너는 사주가 있을 때만 — 미사용 영역은 반드시 비움
-  // (이전 분석 내용이 남아 있으면 'PDF로 저장' 때 전체 펼침에 섞여 들어감)
+  // 첫 화면은 사주가 있을 때만 — 안 쓰는 영역은 반드시 비운다(이전 내용이 PDF에 섞이지 않게)
   byId('result-head').classList.toggle('hidden', !saju);
-  byId('today-banner').classList.toggle('hidden', !saju);
-  if (saju) { renderHead(saju); renderToday(saju); }
-  else { byId('result-head').innerHTML = ''; byId('today-banner').innerHTML = ''; }
+  // 운세 결과는 한 번만 계산해 첫 화면과 탭이 함께 쓴다
+  const L = saju && { wealth: T.wealthLuck(saju), career: T.careerLuck(saju), love: T.loveLuck(saju), health: T.healthLuck(saju) };
+  byId('result-head').innerHTML = saju ? renderHead(saju) : '';
+  byId('overview').innerHTML = saju ? renderOverview(saju, L) : '';
+  byId('today-banner').innerHTML = saju ? renderToday(saju) : '';
 
-  // 사주 탭
-  setTabVisible('chart', !!saju);
-  setTabVisible('luck', !!saju);
-  setTabVisible('time', !!saju);
-  if (saju) {
-    byId('tab-chart').innerHTML = renderChartTab(saju);
-    byId('tab-luck').innerHTML = renderLuckTab(saju);
-    byId('tab-time').innerHTML = renderTimeTab(saju);
-  } else {
-    byId('tab-chart').innerHTML = ''; byId('tab-luck').innerHTML = ''; byId('tab-time').innerHTML = '';
-  }
+  const html = {
+    chart: saju && renderChartTab(saju), luck: saju && renderLuckTab(L), time: saju && renderTimeTab(saju),
+    gwansang: face && renderGwansangTab(face), susang: palm && renderSusangTab(palm), integration: integration && renderIntegrationTab(integration),
+  };
+  const luckBtn = document.querySelector('.tab-btn[data-tab="luck"]');
+  const luckName = saju && L.wealth.band === 'kid' ? '적성·친구·건강' : TAB_NAME.luck;
+  luckBtn.innerHTML = luckName === TAB_NAME.luck ? '돈·일·<wbr>사랑·건강' : '적성·친구·<wbr>건강';
+  const nameOf = t => (t === 'luck' ? luckName : TAB_NAME[t]);
+  const on = Object.keys(html).filter(t => html[t]);
+  Object.keys(html).forEach(t => {
+    setTabVisible(t, !!html[t]);
+    const next = on[on.indexOf(t) + 1];
+    byId('tab-' + t).innerHTML = html[t] ? `<h2 class="cap-title">${nameOf(t)}</h2>${html[t]}${next ? `<button type="button" class="next-btn" data-go="${next}">다음: ${nameOf(next)} ›</button>` : ''}` : '';
+    if (html[t]) annotate(byId('tab-' + t));
+  });
 
-  // 관상 탭
-  setTabVisible('gwansang', !!face);
-  byId('tab-gwansang').innerHTML = face ? renderGwansangTab(face) : '';
-
-  // 수상 탭
-  setTabVisible('susang', !!palm);
-  byId('tab-susang').innerHTML = palm ? renderSusangTab(palm) : '';
-
-  // 통합 탭
-  setTabVisible('integration', !!integration);
-  byId('tab-integration').innerHTML = integration ? renderIntegrationTab(integration) : '';
-
-  // 어려운 용어 옆에 쉬운 풀이 부착 (원문 유지)
-  ['today-banner', 'tab-chart', 'tab-luck', 'tab-time', 'tab-gwansang', 'tab-susang', 'tab-integration']
-    .forEach(id => annotate(byId(id)));
-
-  // 켜져 있는 첫 탭 활성화 (통합이 있으면 통합을 먼저 보여줌)
-  const first = ['integration', 'chart', 'gwansang', 'susang'].find(
-    t => !document.querySelector(`.tab-btn[data-tab="${t}"]`).classList.contains('hidden'));
-  if (first) document.querySelector(`.tab-btn[data-tab="${first}"]`).click();
-
+  // 사주가 있으면 ‘나는 어떤 사람’부터, 없으면 켜져 있는 첫 탭부터
+  showTab(on[0], { scroll: false });
   setTimeout(() => document.querySelectorAll('.gauge-fill,[data-w]').forEach(el => { el.style.width = el.dataset.w; }), 80);
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  window.scrollTo(0, 0);
 }
 
 // ── 관상·수상 탭 공통 조각 ──
@@ -858,60 +925,78 @@ function renderSusangTab(palm) {
 
 // ── 통합 교차통변 탭 렌더 ──
 function renderIntegrationTab(intg) {
-  const chips = Object.entries(intg.els).map(([k, v]) =>
-    `<span class="badge"><i class="fas fa-circle-half-stroke"></i> ${k} ${v}</span>`).join('');
-  const title = `${(intg.srcNames || []).join('·')} 나란히 보기`;
-  const srcRows = (intg.sources || []).map(s => `<tr><th>${s.name}</th><td>${s.conclusion}</td><td>${s.basis}</td><td class="dim-text">${s.limits}</td></tr>`).join('');
-  const srcTable = srcRows ? `<div class="table-wrap"><table class="cmp-table"><thead><tr><th>체계</th><th>결론</th><th>근거</th><th>한계</th></tr></thead><tbody>${srcRows}</tbody></table></div>` : '';
-  const vCls = { '일치': 'good', '상충': 'warn', '판단 불가': '' };
-  const cmpRows = (intg.compare || []).map(c => `<tr><td>${c.topic}</td><td>${c.a || '—'}</td><td>${c.b || '—'}</td><td><span class="badge ${vCls[c.verdict] || ''}">${c.verdict}</span></td></tr>`).join('');
-  const cmpTable = cmpRows ? `<h3>비교</h3><div class="table-wrap"><table class="cmp-table"><thead><tr><th>항목</th><th>앞</th><th>뒤</th><th>판정</th></tr></thead><tbody>${cmpRows}</tbody></table></div>` : '';
-  const head = `<div class="card integration-card">
-    <h2><i class="fas fa-circle-nodes"></i> ${title}</h2>
-    <p class="mini-note">각 체계의 결론과 근거를 따로 보여 줍니다. 하나의 오행으로 합치지 않습니다.</p>
-    <div class="badges">${chips}</div>
-    ${srcTable}
-    ${cmpTable}
+  const vName = { 일치: '같음', 상충: '다름', '판단 불가': '견줄 수 없음' }, vCls = { 일치: 'good', 상충: 'warn' };
+  const cmp = (intg.compare || []).map(c => `<li><b>${c.topic}</b> <span class="badge ${vCls[c.verdict] || ''}">${vName[c.verdict]}</span><br>${c.a || '오행 없음'} / ${c.b || '오행 없음'}</li>`).join('');
+  const head = `<div class="card integration-card no-easy">
+    <h2>${(intg.srcNames || []).join('·')} 나란히 보기</h2>
     <div class="prose">${intg.lines.map(l => `<p>${l}</p>`).join('')}</div>
+    ${cmp ? `<ul class="cmp-list">${cmp}</ul>` : ''}
   </div>`;
-  const secs = (intg.sections || []).map(s => `<div class="card">
+  const secs = (intg.sections || []).map(s => `<div class="card no-easy">
     <h2><i class="fas ${s.icon}"></i> ${s.title}</h2>
-    <div class="prose"><p>${s.body}</p></div>
+    <ul class="dom-list">${s.items.map(i => `<li>${i.src ? `<span>${i.src}</span>` : ''}${i.text}</li>`).join('')}</ul>
   </div>`).join('');
-  const disc = `<p class="disclaimer">사주·관상·수상은 통계적으로 검증된 학문이 아닙니다. 관상·수상의 오행은 이 앱의 대응표에서 나온 값이라, 사주와 같아도 독립된 교차검증이 아닙니다.</p>`;
-  return head + secs + disc;
+  const src = fold('어떻게 나온 결론인가요?', '체계별 근거와 한계', (intg.sources || []).map(s => `<h3 class="sub">${s.name}</h3><table class="kv-table"><tr><th>결론</th><td>${s.conclusion}</td></tr><tr><th>근거</th><td>${s.basis}</td></tr><tr><th>한계</th><td>${s.limits}</td></tr></table>`).join(''));
+  return head + secs + src;
 }
 
+const pad = n => String(n).padStart(2, '0');
+const hm = t => `${pad(t.hour)}:${pad(t.minute)}`;
+// 접어 두는 카드
+const fold = (title, sub, body, cls = '') => `<details class="card fold ${cls}"><summary><span>${title}${sub ? ` <small>${sub}</small>` : ''}</span></summary><div class="fold-body">${body}</div></details>`;
+const PILLARS = [['hour', '시주', '태어난 시'], ['day', '일주', '태어난 날'], ['month', '월주', '태어난 달'], ['year', '연주', '태어난 해']];
+const noHour = (c, k) => k === 'hour' && c.input.hourUnknown;
+
 // ───────── 궁합 렌더 ─────────
+function calText(c) {
+  const i = c.input, s = c.solar, ymd = o => `${o.year}년 ${o.month}월 ${o.day}일`;
+  if (!i.isLunar) return `양력 ${ymd(s)}`;
+  const twin = i.isLeap ? '(윤달)' : leapMonthStart(i.year, i.month) ? '(평달)' : '';
+  return `음력 ${i.year}년 ${i.month}월${twin} ${i.day}일 = 양력 ${ymd(s)}`;
+}
+const timeText = c => (c.input.hourUnknown ? '시간 모름' : hm(c.input));
+
+// 여덟 글자 — 오른쪽부터 해·달·날·시(전통 배열)
+function eightChars(c, cls = '') {
+  return `<div class="eight ${cls}">${PILLARS.map(([k, , pos]) => {
+    const p = c.pillarInfo[k], u = noHour(c, k);
+    return `<div class="${k === 'day' ? 'me' : ''}"><small>${pos.replace('태어난 ', '')}</small>${u ? '<b class="unk">?</b><small>모름</small>' : `<b><span style="color:${colorOf(p.stem)}">${p.stem}</span><span style="color:${colorOf(p.branch)}">${p.branch}</span></b><small>${p.stemKo}${p.branchKo}</small>`}</div>`;
+  }).join('')}</div>`;
+}
+
+// 태어난 시각·날짜에 대해 꼭 알려야 할 것
+function timeNotes(c) {
+  const t = c.time, out = [];
+  if (t) {
+    if (t.edge === 'gap') out.push(`${hm(c.input)}은 그날 서머타임이 시작되며 시계가 1시간 건너뛴 때라 실제로는 없던 시각입니다. 출생 시각을 다시 확인해 주세요.`);
+    if (t.dst) out.push(`태어난 때는 서머타임 기간이라 시계에서 1시간을 빼고 계산했습니다(${hm(c.input)} → ${hm(t.std)}).${t.edge === 'twice' ? ' 이 시각은 서머타임이 끝나며 두 번 있었고, 먼저 온 쪽으로 봤습니다.' : ''}`);
+    if (t.midnight) out.push(`밤 11시 반에서 0시 반 무렵에 태어나면 날짜를 어느 쪽으로 볼지 풀이마다 다릅니다. 이 앱은 시계의 0시에 날짜를 바꿉니다. 다른 기준으로 보면 태어난 날의 글자가 ${t.altDay.join('')}입니다.`);
+    const near = Math.min(t.toNext, t.fromPrev);
+    if (near <= 10) out.push(`태어난 시각이 ‘시’가 바뀌는 때와 ${near ? `약 ${near}분 차이입니다` : '거의 같습니다'}. 몇 분만 달라도 태어난 시의 글자가 바뀔 수 있습니다.`);
+  }
+  if (c.termWarning != null) out.push(`태어난 시각이 절기가 바뀌는 때와 약 ${c.termWarning}분 차이입니다. 기록이 몇 분만 달라도 태어난 달(또는 해)의 글자가 바뀔 수 있습니다.`);
+  if (c.termDayWarning) out.push('태어난 날이 절기가 바뀌는 날입니다. 시간에 따라 태어난 달(입춘이면 해까지)의 글자가 달라지므로, 시간을 확인한 뒤 다시 보시길 권합니다. 지금은 낮 12시로 계산했습니다.');
+  return out;
+}
+const warnHtml = notes => (notes.length ? `<div class="warn-note">${notes.map(n => `<p>${n}</p>`).join('')}</div>` : '');
+
 function renderCouple(A, B) {
   document.getElementById('saju-form').classList.add('hidden');
   document.getElementById('result-section').classList.add('hidden');
   document.getElementById('couple-result').classList.remove('hidden');
   const r = T.compatibilityReading(A, B);
-
-  const pCard = (c, label) => {
-    const P = c.pillarInfo;
-    const ming = ['hour', 'day', 'month', 'year'].map(k => `<span style="color:${colorOf(P[k].stem)}">${P[k].stem}</span><span style="color:${colorOf(P[k].branch)}">${P[k].branch}</span>`).join(' ');
-    const i = c.input;
-    const cal = i.isLunar ? `음력 ${i.year}.${pad(i.month)}.${pad(i.day)}` : `${i.year}.${pad(i.month)}.${pad(i.day)}`;
-    return `<div class="cp-person">
-      <div class="cp-plabel">${label} · ${i.gender === 'male' ? '남' : '여'}</div>
-      <div class="cp-day" style="color:${colorOf(c.dayStem)}">${c.dayStem}${P.day.branch}</div>
-      <div class="cp-ming">${ming}</div>
-      <div class="cp-cal">${cal} · ${c.curAge}세</div></div>`;
-  };
+  const pCard = (c, label) => `<div class="cp-person">
+      <div class="cp-plabel">${label} · ${c.input.gender === 'male' ? '남성' : '여성'} · ${c.curAge}세</div>
+      ${eightChars(c, 'small')}
+      <div class="cp-cal">${calText(c)} · ${timeText(c)}</div></div>`;
 
   document.getElementById('couple-head').innerHTML = `
-    <div class="result-head"><div class="ming">💕 궁합 분석</div></div>
-    <div class="cp-persons">
-      ${pCard(A, '나')}
-      <div class="cp-score">
-        <div class="cp-score-num ${r.grade.cls}">${r.score}<small>점</small></div>
-        <div class="cp-grade ${r.grade.cls}">${r.grade.label}</div>
-      </div>
-      ${pCard(B, '상대')}
+    <div class="result-head"><h2 class="head-title">두 사람의 궁합</h2>
+      <div class="cp-score"><span class="cp-score-num ${r.grade.cls}">${r.score}<small>점</small></span> <span class="grade ${r.grade.cls}">${r.grade.label}</span></div>
+      <div class="gauge"><div class="gauge-fill ${r.grade.cls}" data-w="${r.score}%"></div></div>
     </div>
-    <div class="gauge"><div class="gauge-fill ${r.grade.cls}" data-w="${r.score}%"></div></div>`;
+    <div class="cp-persons">${pCard(A, '나')}${pCard(B, '상대방')}</div>
+    ${warnHtml([...(r.note ? [r.note] : []), ...timeNotes(A).map(n => '나: ' + n), ...timeNotes(B).map(n => '상대방: ' + n)])}`;
 
   const secCards = r.sections.map(s => `
     <div class="card cp-sec">
@@ -919,96 +1004,83 @@ function renderCouple(A, B) {
       <p class="cp-sec-rel">${s.head}</p>
       <p class="cp-sec-body">${s.body}</p>
     </div>`).join('');
-
   document.getElementById('couple-body').innerHTML = `
     <div class="card"><div class="prose">${r.lines.map(l => `<p>${l}</p>`).join('')}</div></div>
     ${secCards}`;
-  annotate(document.getElementById('couple-body'));
 
   setTimeout(() => document.querySelectorAll('#couple-result [data-w]').forEach(el => { el.style.width = el.dataset.w; }), 80);
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-function renderHead(c) {
-  const P = c.pillarInfo;
-  const ming = ['year', 'month', 'day', 'hour'].map(k =>
-    `<span style="color:${colorOf(P[k].stem)}">${P[k].stem}</span><span style="color:${colorOf(P[k].branch)}">${P[k].branch}</span>`).join(' ');
-  const i = c.input;
-  const cal = i.isLunar ? `음력 ${i.year}-${pad(i.month)}-${pad(i.day)}${i.isLeap ? '(윤달)' : ''}` : `양력 ${i.year}-${pad(i.month)}-${pad(i.day)}`;
-  const time = i.hourUnknown ? '시간 미상' : `${pad(i.hour)}:${pad(i.minute)}`;
-  const g = i.gender === 'male' ? '남' : '여';
-  const dp = c.pillarInfo.day;
-  document.getElementById('result-head').innerHTML =
-    `<div class="ming">${ming}</div>
-     <div class="ming-sub">${cal} ${time} · ${g} · ${c.curAge}세 · 일간 <b style="color:${colorOf(c.dayStem)}">${c.dayStem}(${dp.stemKo}${dp.stemElem})</b></div>`;
+  window.scrollTo(0, 0);
 }
 
 const GRADE_CLS = { 대길: 'g5', 길: 'g4', 평: 'g3', 주의: 'g2', 흉: 'g1' };
+const lvBadge = lv => `<span class="grade ${GRADE_CLS[lv]}">${LEVEL_EASY[lv]}</span>`;
+
+// ───────── 첫 화면 ─────────
+function renderHead(c) {
+  return `${eightChars(c)}
+    <div class="ming-sub">${calText(c)} · ${timeText(c)}<br>${c.input.gender === 'male' ? '남성' : '여성'} · 만 ${c.curAge}세</div>
+    ${warnHtml(timeNotes(c))}`;
+}
+
+function renderOverview(c, L) {
+  const o = T.overview(c, L);
+  const list = (cls, title, items) => (items.length ? `<div class="ov-list ${cls}"><b>${title}</b><ul>${items.map(t => `<li>${t}</li>`).join('')}</ul></div>` : '');
+  return `<div class="card ov-card">
+    <h2>한눈에 보기</h2>
+    <p class="ov-who"><small>나는 어떤 사람</small><b>${o.who.image}</b> 같은 사람. ${o.who.text}</p>
+    <p class="ov-year"><small>올해 ${o.year.year}년 ${lvBadge(o.year.level)}</small>${o.year.lines[0]}</p>
+    <div class="ov-tiles">${o.tiles.map(t => `<button type="button" class="ov-tile" data-go="luck" data-target="luck-${t.key}">
+      <span class="ov-tt">${t.title}${t.grade ? ` <span class="grade ${t.grade.cls}">${t.grade.label}</span>` : ''}</span><span class="ov-tl">${t.line}</span></button>`).join('')}</div>
+    ${list('todo', '할 일', o.todo)}${list('caution', '조심할 일', o.caution)}
+    ${o.hourNote ? `<p class="mini-note">${o.hourNote}</p>` : ''}
+  </div>`;
+}
 
 function renderToday(c) {
-  const r = T.todayReading(c);
-  const t = c.todayLuck;
-  document.getElementById('today-banner').innerHTML = `
-    <div class="today-card">
-      <div class="today-gz">
-        <div class="t-label">오늘의 운세</div>
-        <div class="t-gz"><span style="color:${colorOf(t.stem)}">${t.stem}</span><span style="color:${colorOf(t.branch)}">${t.branch}</span></div>
-        <div class="t-mark ${GRADE_CLS[t.fortune.level]}">${t.fortune.level} ${t.fortune.mark}</div>
-      </div>
-      <div class="today-text">${r.lines.map(l => `<p>${l}</p>`).join('')}</div>
-    </div>`;
+  const r = T.todayReading(c), t = c.todayLuck;
+  return `<details class="card fold today-card"><summary><span>오늘 ${lvBadge(t.fortune.level)}<br><span class="today-tip">${r.tip}</span></span></summary>
+    <div class="fold-body today-text">${r.lines.map(l => `<p>${l}</p>`).join('')}<p class="mini-note">오늘(${t.date.m}월 ${t.date.d}일)의 글자는 ${r.ganzhi}입니다.</p></div></details>`;
 }
 
-// ── 탭1: 명식·종합 ──
+// ── 탭1: 나는 어떤 사람 ──
 function renderChartTab(c) {
-  return easySummaryCard(c) + mingsikTable(c) + pillarCard(c) + relationsCard(c) + ohaengCard(c) + summaryCard(c) + dayMasterCard(c) + sinsalCard(c);
+  return profileCard(c) + dayMasterCard(c) + ohaengCard(c)
+    + '<h3 class="deep-title">더 깊이 보기 <small>전문 용어가 나옵니다. 읽지 않으셔도 됩니다.</small></h3>'
+    + mingsikTable(c) + pillarCard(c) + relationsCard(c) + sinsalCard(c) + summaryCard(c);
 }
 
-// 명식 글자별 풀이 (자리×십성×십이운성 강약)
-function pillarCard(c) {
-  const lvCls = { 강: 'lv-strong', 중: 'lv-mid', 약: 'lv-weak' };
-  const blocks = T.pillarReadings(c).map(pr => {
-    const p = c.pillarInfo[pr.key];
-    const lv = p.stageLevel;
-    return `<div class="pr-block">
-      <div class="pr-head">
-        <span class="pr-gz"><span style="color:${colorOf(pr.stem)}">${pr.stem}</span><span style="color:${colorOf(pr.branch)}">${pr.branch}</span></span>
-        <span class="pr-title">${pr.gung} · ${pr.label}</span>
-        <span class="pr-stage ${lvCls[lv]}">${p.stage}·${lv}</span>
-      </div>
-      <div class="pr-life">${pr.life}</div>
-      ${pr.lines.map(l => `<p>${l}</p>`).join('')}
-    </div>`;
-  }).join('');
-  return `<div class="card"><h2><i class="fas fa-list-ul"></i> 명식 글자별 풀이</h2>
-    <p class="mini-note">각 자리(궁위)가 맡는 인생 영역에, 어떤 기운(십성)이 얼마만큼의 힘(십이운성)으로 들어있는지 봅니다.</p>
-    <div class="pr-list">${blocks}</div></div>`;
+function profileCard(c) {
+  return `<div class="card no-easy"><h2>나는 어떤 사람</h2>
+    <dl class="prof">${T.easyProfile(c).map(r => `<div><dt>${r.k}</dt><dd>${r.t}${r.term ? ` <span class="term">${r.term}</span>` : ''}${r.note ? `<span class="dd-note">${r.note}</span>` : ''}</dd></div>`).join('')}</dl></div>`;
 }
 
-function relationsCard(c) {
-  const r = T.relationsReading(c);
-  const lines = r.lines.map(l => `<p>${l}</p>`).join('');
-  const items = r.items.map(it => {
-    const cls = it.kind === '합' ? 'rel-hap' : it.kind === '충' ? 'rel-chung' : 'rel-hyeong';
-    return `<div class="rel-chip ${cls}">
-      <div class="rel-top"><b>${it.type}</b> <span class="rel-gl">${it.glyphs}</span>${it.result ? ` <span class="rel-res">→ ${it.result}</span>` : ''} <span class="rel-where">${it.where}</span></div>
-      <p>${it.desc}</p></div>`;
+function dayMasterCard(c) {
+  const dm = dayMasterDescriptions[c.dayStem];
+  if (!dm) return '';
+  const rows = [['성격', dm.basic], [c.curAge < 19 ? '커서 잘 맞는 일' : '잘 맞는 일', dm.aptitude], ['사람들과', dm.relationship], ['도움말', dm.advice]];
+  return `<div class="card no-easy"><h2>타고난 성격 <span class="h2-sub">일간 ${c.dayStem}(${c.pillarInfo.day.stemKo})</span></h2>
+    <dl class="prof">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></div>`;
+}
+
+function ohaengCard(c) {
+  const total = Object.values(c.elementCount).reduce((a, b) => a + b, 0) || 8;
+  const bars = ['목', '화', '토', '금', '수'].map(el => {
+    const n = c.elementCount[el];
+    return `<div class="element-bar"><span class="label">${ELEM_WORD[el]} <small>${el}</small></span>
+      <div class="bar-fill"><div class="fill ${ELEM_EN[el]}" data-w="${(n / total) * 100}%"></div></div>
+      <span class="count">${n}개</span></div>`;
   }).join('');
-  return `<div class="card"><h2><i class="fas fa-link"></i> 합·충·형 (글자 간 작용)</h2>
-    <div class="prose">${lines}</div>
-    ${items ? `<div class="rel-list">${items}</div>` : ''}
-    <p class="mini-note">※ 합·충 표시는 글자 조합 기준의 참고입니다. 실제 합화(合化)의 성립은 글자 간 거리·세력·충파 여부까지 따져야 하며(午未합의 오행은 화·토로 견해가 갈림), 여기서는 반영하지 않습니다.</p></div>`;
+  return `<div class="card no-easy"><h2>다섯 기운의 개수 <span class="h2-sub">오행</span></h2>
+    <div class="elements-chart">${bars}</div></div>`;
 }
 
 function mingsikTable(c) {
-  const order = [['hour', '시주', '時柱'], ['day', '일주', '日柱'], ['month', '월주', '月柱'], ['year', '년주', '年柱']];
-  const cols = order.map(([k, ko, hj]) => {
-    const p = c.pillarInfo[k];
-    const isDay = k === 'day';
-    const topGod = isDay ? '<span class="me">日 元</span>' : p.stemGod;
-    return `<div class="pcol ${isDay ? 'is-day' : ''} ${c.input.hourUnknown && k === 'hour' ? 'dim' : ''}">
-      <div class="pcol-h">${ko}<small>${hj}</small></div>
-      <div class="god">${topGod}</div>
+  const cols = PILLARS.map(([k, ko, pos]) => {
+    const p = c.pillarInfo[k], isDay = k === 'day';
+    if (noHour(c, k)) return `<div class="pcol unk"><div class="pcol-h">${ko}<small>${pos}</small></div><div class="glyph">?</div><div class="meta">모름</div></div>`;
+    return `<div class="pcol ${isDay ? 'is-day' : ''}">
+      <div class="pcol-h">${ko}<small>${pos}</small></div>
+      <div class="god">${isDay ? '나' : p.stemGod}</div>
       <div class="glyph" style="color:${colorOf(p.stem)}">${p.stem}<small>${p.stemKo}</small></div>
       <div class="glyph" style="color:${colorOf(p.branch)}">${p.branch}<small>${p.branchKo}</small></div>
       <div class="god">${p.branchGod}</div>
@@ -1016,142 +1088,110 @@ function mingsikTable(c) {
       <div class="meta jj">${p.hidden.join('')}</div>
     </div>`;
   }).join('');
-  let note = c.input.hourUnknown ? `<p class="mini-note">※ 태어난 시간을 몰라 <b>시주(時柱)는 표시만 하고, 아래 모든 해석(오행·신강약·용신·운세)은 시주를 뺀 3주(三柱) 기준</b>으로 계산했습니다. 정확한 출생 시각을 알면 더 정밀해집니다.</p>` : '';
+  const notes = ['칸은 위에서 아래로 십성, 천간, 지지, 십성, 십이운성, 지장간 순서입니다.'], t = c.time;
+  if (t) notes.push(`입력한 ${hm(c.input)}은 서울의 해 위치로는 ${hm(t.solar)}이라 ‘${c.pillarInfo.hour.branchKo}시’로 봤습니다(${t.shift}분 차이).${t.tz830 ? ' 당시 한국 표준시는 지금보다 30분 느렸고, 그 차이도 반영했습니다.' : ''} 서울 기준 평균값이라 태어난 지역과 계절에 따라 몇 분 다를 수 있습니다.`);
   if (c.hourSensitivity) {
-    const label = { strength: '신강약', yongsin: '용신', gyeokguk: '격국' };
-    const rows = Object.entries(c.hourSensitivity).map(([k, v]) => {
-      const dist = v.values.map(x => `${x.value} ${x.count}`).join(' · ');
-      return `<li><b>${label[k]}</b>: ${v.stable ? `<span class="badge good">유지</span> ${v.base}` : `<span class="badge warn">시각에 따라 바뀜</span> 3주 기준 ${v.base} / 12개 시주 대입 시 ${dist}`}</li>`;
-    }).join('');
-    note += `<div class="mini-note"><b>시각 미상 검사</b> — 12개 시주를 모두 대입해 결론이 유지되는지 봤습니다.<ul class="luck-lines">${rows}</ul>'시각에 따라 바뀜'인 결론은 단정하지 마세요.</div>`;
+    const label = { strength: '힘의 세기(신강약)', yongsin: '필요한 기운(용신)', gyeokguk: '타고난 방식(격국)' };
+    notes.push('태어난 시간을 몰라 열두 시간대를 모두 넣어 봤습니다.<br>' + Object.entries(c.hourSensitivity).map(([k, v]) =>
+      `<b>${label[k]}</b>: ${v.stable ? `어느 시간이든 ${v.base}` : `시간에 따라 달라짐 — ${v.values.map(x => `${x.value} ${x.count}번`).join(', ')}`}`).join('<br>'));
   }
-  if (c.termWarning != null) note += `<p class="mini-note warn-note">⚠️ 출생 시각이 절기 경계에서 약 <b>${c.termWarning}분</b> 거리입니다. 절입시각 계산은 한국천문연구원 자료와 1분 이내로 맞췄지만, 출생 시각 기록의 오차만으로도 년주·월주가 달라질 수 있습니다.</p>`;
-  if (c.termDayWarning) note += `<p class="mini-note warn-note">⚠️ 이날은 <b>절기(입춘 등) 당일</b>입니다. 출생 시간을 모르면 년주·월주 자체가 달라질 수 있어, 여기서는 정오 기준으로 표시했습니다. 출생 시각을 확인해 다시 보길 권합니다.</p>`;
-  if (c.tzHalf) note += `<p class="mini-note">※ 출생 시기의 한국 표준시(UTC+8:30)를 현행 기준으로 자동 보정했습니다(+30분). 단, 서머타임 시행 시기는 반영되지 않습니다.</p>`;
-  return `<div class="card"><h2><i class="fas fa-table-cells"></i> 사주 명식 (四柱八字)</h2>
-    <div class="pillars-grid">${cols}</div>
-    <p class="mini-note">칸 안 위→아래 순서: 십성 · 천간 · 지지 · 십성 · 십이운성 · 지장간</p>${note}</div>`;
+  return fold('사주 여덟 글자', '명식', `<div class="pillars-grid">${cols}</div>${notes.map(n => `<p class="mini-note">${n}</p>`).join('')}`);
 }
 
-function ohaengCard(c) {
-  const totalGlyphs = Object.values(c.elementCount).reduce((a, b) => a + b, 0) || 8;
-  const bars = ['목', '화', '토', '금', '수'].map(el => {
-    const n = c.elementCount[el];
-    return `<div class="element-bar">
-      <span class="label">${el}(${({ 목: '木', 화: '火', 토: '土', 금: '金', 수: '水' })[el]})</span>
-      <div class="bar-fill"><div class="fill ${ELEM_EN[el]}" data-w="${(n / totalGlyphs) * 100}%"></div></div>
-      <span class="count">${n}</span></div>`;
+function pillarCard(c) {
+  return fold('글자 하나씩 풀이', '', `<div class="pr-list">${T.pillarReadings(c).map(pr => `<div class="pr-block">
+      <div class="pr-head"><span class="pr-gz">${pr.unknown ? '?' : `<span style="color:${colorOf(pr.stem)}">${pr.stem}</span><span style="color:${colorOf(pr.branch)}">${pr.branch}</span>`}</span><span class="pr-title">${pr.gung} · ${pr.label}</span></div>
+      <div class="pr-life">${pr.life}</div>
+      ${pr.lines.map(l => `<p>${l}</p>`).join('')}
+    </div>`).join('')}</div>`);
+}
+
+function relationsCard(c) {
+  const r = T.relationsReading(c);
+  const items = r.items.map(it => {
+    const cls = it.kind === '합' ? 'rel-hap' : it.kind === '충' ? 'rel-chung' : 'rel-hyeong';
+    return `<div class="rel-chip ${cls}">
+      <div class="rel-top"><span class="rel-gl">${it.glyphs}</span> <b>${it.type}</b> <span class="rel-where">${it.where}</span></div>
+      <p>${it.desc}</p></div>`;
   }).join('');
-  const st = c.strength, ys = c.yongsin;
-  const badges = `<div class="badges">
-    <span class="badge"><i class="fas fa-scale-balanced"></i> ${st.level}</span>
-    <span class="badge"><i class="fas fa-landmark"></i> ${c.gyeokguk.name}</span>
-    <span class="badge good"><i class="fas fa-star"></i> 용신 ${ys.primary}·희신 ${ys.helper}</span>
-  </div>`;
-  return `<div class="card"><h2><i class="fas fa-chart-simple"></i> 음양오행 균형</h2>
-    <div class="elements-chart">${bars}</div>${badges}</div>`;
-}
-
-function summaryCard(c) {
-  const lines = T.comprehensiveSummary(c).map(l => `<p>${l}</p>`).join('');
-  return `<div class="card"><h2><i class="fas fa-scroll"></i> 종합 통변 (전통 명리)</h2><div class="prose">${lines}</div></div>`;
-}
-
-function dayMasterCard(c) {
-  const dm = dayMasterDescriptions[c.dayStem];
-  if (!dm) return '';
-  return `<div class="card"><h2><i class="fas fa-user"></i> 일간으로 본 나의 본성</h2><div class="prose">
-    <p><b>기본 성향</b><br>${dm.basic}</p>
-    <p><b>직무·적성</b><br>${dm.aptitude}</p>
-    <p><b>대인관계</b><br>${dm.relationship}</p>
-    <p><b>조언</b><br>${dm.advice}</p></div></div>`;
+  return fold('글자끼리의 관계', '합·충·형', `<div class="prose">${r.lines.map(l => `<p>${l}</p>`).join('')}</div>
+    ${items ? `<div class="rel-list">${items}</div>` : ''}
+    <p class="mini-note">글자 조합만 보고 표시했습니다. 두 글자가 실제로 다른 기운으로 바뀌는지(합화)는 따로 판단하지 않습니다.</p>`);
 }
 
 function sinsalCard(c) {
-  if (!c.sinsal.length) return `<div class="card"><h2><i class="fas fa-wand-magic-sparkles"></i> 신살(神煞)</h2><p class="prose">두드러진 주요 신살은 없습니다. 신살은 보조 지표이니 격국·억부 해석을 우선하세요.</p></div>`;
-  const chips = c.sinsal.map(s => `<div class="sinsal-chip"><b>${s.name}</b> <span>${s.pos}</span><p>${s.desc}</p></div>`).join('');
-  return `<div class="card"><h2><i class="fas fa-wand-magic-sparkles"></i> 신살(神煞)</h2>
-    <p class="mini-note">신살은 보조 지표입니다. 맹신하지 말고 사주 전체의 흐름과 함께 참고하세요.</p>
-    <div class="sinsal-list">${chips}</div></div>`;
+  const by = new Map();
+  c.sinsal.forEach(s => { const x = by.get(s.name) || { ...s, pos: [] }; x.pos.push(s.pos); by.set(s.name, x); });
+  const chips = [...by.values()].map(s => `<div class="sinsal-chip"><b>${s.name}</b> <span>${s.pos.join('·')}</span><p>${s.desc}</p></div>`).join('');
+  return fold('사주에 붙는 별명', '신살', chips
+    ? `<p class="mini-note">재미로 보는 참고 항목입니다. 이름이 무서워도 나쁜 일이 정해졌다는 뜻은 아닙니다.</p><div class="sinsal-list">${chips}</div>`
+    : '<p class="mini-note">이 앱이 보는 주요 신살은 없습니다.</p>');
 }
 
-// ── 탭2: 운세 ──
-function renderLuckTab(c) {
-  const items = [
-    ['재물운', 'fa-coins', T.wealthLuck(c)],
-    ['직업운', 'fa-briefcase', T.careerLuck(c)],
-    ['연애·결혼운', 'fa-heart', T.loveLuck(c)],
-    ['건강운', 'fa-heart-pulse', T.healthLuck(c)],
-  ];
-  const scoreNote = `<p class="mini-note">각 항목은 <b>결론 → 근거 → 반대 근거 → 성립 조건 → 유보</b> 순으로 적었습니다. <span class="jstat jstat-ok">성립</span> 근거가 갖춰짐 · <span class="jstat jstat-cond">조건부</span> 반대 근거가 있어 조건이 붙음 · <span class="jstat jstat-hold">보류</span> 판단하지 않음 · <span class="jstat jstat-no">불성립</span> 글자는 있으나 작용하지 않음. 점수는 성립 항목만 전액, 조건부는 절반 반영한 <b>이 앱의 상대 지표</b>입니다.</p>`;
-  const healthNote = `<p class="disclaimer">건강운은 오행 균형에 대한 <b>전통적 관점의 참고</b>일 뿐, 의학적 진단·예측이 아닙니다. 건강 이상은 반드시 의료 전문가와 상담하세요.</p>`;
-  return scoreNote + items.map(([title, icon, r]) => `
-    <div class="card luck-card">
-      <div class="luck-head">
-        <h2><i class="fas ${icon}"></i> ${title}</h2>
-        <span class="grade ${r.grade.cls}">${r.grade.label} · ${r.score}점</span>
-      </div>
-      <div class="gauge"><div class="gauge-fill ${r.grade.cls}" data-w="${r.score}%"></div></div>
-      <ul class="luck-lines">${r.lines.map(l => `<li>${l}</li>`).join('')}</ul>
-    </div>`).join('') + healthNote;
+function summaryCard(c) {
+  return fold('전문 용어로 본 종합', '격국·신강약·용신', `<div class="prose">${T.comprehensiveSummary(c).map(l => `<p>${l}</p>`).join('')}</div>`);
 }
 
-// ── 탭3: 과거·올해·미래 ──
+// ── 탭2: 돈·일·사랑·건강 ──
+const LUCK_ICON = { wealth: 'fa-coins', career: 'fa-briefcase', love: 'fa-heart', health: 'fa-heart-pulse' };
+const itemHtml = i => `<li>
+    <p class="it-t">${i.text}${i.label ? ` <span class="jstat jstat-${i.cls}">${i.label}</span>` : ''}</p>
+    ${[i.why, ...(i.notes || []), i.when].filter(Boolean).map(t => `<p class="it-w">${t}</p>`).join('')}
+    ${i.caution ? `<p class="it-c"><b>조심할 일</b> ${i.caution}</p>` : ''}
+  </li>`;
+function renderLuckTab(L) {
+  const kid = L.wealth.band === 'kid';
+  const cards = Object.values(L).map(r => {
+    const terms = r.items.flatMap(i => (i.term || '').split(/[·:]/)).map(t => t.trim());
+    return `<div class="card luck-card no-easy" id="luck-${r.key}">
+      <div class="luck-head"><h2><i class="fas ${LUCK_ICON[r.key]}"></i> ${r.title}</h2>
+        ${r.showScore ? `<span class="grade ${r.grade.cls}">${r.grade.label} · ${r.score}점</span>` : ''}</div>
+      ${r.showScore ? `<div class="gauge"><div class="gauge-fill ${r.grade.cls}" data-w="${r.score}%"></div></div>` : ''}
+      <ul class="luck-lines">${r.items.map(itemHtml).join('')}</ul>
+      ${r.note ? `<p class="mini-note">${r.note}</p>` : ''}
+      ${r.lines.length ? `<details class="why"><summary>전문가용 근거</summary><ul class="luck-lines ev">${r.lines.map(l => `<li>${l}</li>`).join('')}</ul>${termList(r.lines.join(' '), terms)}</details>` : ''}
+    </div>`;
+  }).join('');
+  return `<p class="mini-note top-note"><span class="jstat jstat-ok">뚜렷함</span> 근거가 분명함 <span class="jstat jstat-cond">반반</span> 반대되는 점도 있음 <span class="jstat jstat-hold">참고</span> 가볍게 볼 것${kid ? '' : '<br>점수는 이 앱이 정한 기준이라, 다른 사람과 견주는 용도가 아닙니다.'}</p>
+    ${cards}<p class="disclaimer">건강 풀이는 전통적인 관점의 참고입니다. 의학적 진단이 아니니, 몸이 불편하면 꼭 병원에서 확인하세요.</p>`;
+}
+
+// ── 탭3: 올해와 앞으로 ──
 function renderTimeTab(c) {
-  const past = T.pastReading(c);
-  const yr = T.yearReading(c);
-  const fut = T.futureReading(c);
-
-  const pastBlock = `<div class="card">
-    <h2><i class="fas fa-book-open"></i> 이때까지의 사주 (지나온 대운)</h2>
-    <div class="prose">${past.lines.map(l => `<p>${l}</p>`).join('')}</div>
-  </div>`;
-
-  const yearBlock = `<div class="card">
-    <h2><i class="fas fa-bullseye"></i> 올해 사주 (${yr.year}년 세운)</h2>
-    <div class="prose">${yr.lines.map(l => `<p>${l}</p>`).join('')}</div>
-  </div>`;
-
-  const futBlock = `<div class="card">
-    <h2><i class="fas fa-road"></i> 앞으로 10년 (대운·세운)</h2>
-    <div class="prose">${fut.lines.map(l => `<p>${l}</p>`).join('')}</div>
-    <h3 class="sub">대운 흐름 (10년 단위)</h3>
-    ${daeunTimeline(c)}
-    <h3 class="sub">세운 흐름 (${c.seun[0].year}~${c.seun[c.seun.length - 1].year})</h3>
-    ${seunTimeline(c)}
-  </div>`;
-
-  return pastBlock + yearBlock + futBlock;
-}
-
-function daeunTimeline(c) {
-  const cells = c.daeun.list.map((d, i) => {
-    const cur = i === c.daeun.currentIdx;
-    const pastCls = i < c.daeun.currentIdx ? 'past' : '';
-    return `<div class="tl-cell f-${d.fortune.level} ${cur ? 'current' : ''} ${pastCls}">
-      <div class="tl-age">${d.age}세<br><small>${d.startYM}~</small></div>
-      <div class="tl-gz"><span style="color:${colorOf(d.stem)}">${d.stem}</span><span style="color:${colorOf(d.branch)}">${d.branch}</span></div>
-      <div class="tl-god">${d.stemGod}<br>${d.branchGod}</div>
-      <div class="tl-mark">${d.fortune.mark}</div>
-    </div>`;
-  }).join('');
+  const now = T.thisYearOf(c), past = T.pastReading(c), fut = T.futureReading(c);
+  const yearCard = y => { const r = T.yearReading(c, y);
+    return `<div class="card no-easy"><div class="luck-head"><h2>${r.word} <span class="h2-sub">${y}년 ${r.ganzhi}·${r.animal}띠 해</span></h2>${lvBadge(r.level)}</div>
+      <div class="prose">${r.lines.map(l => `<p>${l}</p>`).join('')}</div></div>`; };
+  const P = l => l.map(x => `<p>${x}</p>`).join('');
   const se = c.daeun.startExact;
-  const startTxt = se ? ` · 첫 대운 교체: 생후 ${se.years}년 ${se.months}개월(${se.ym}), 이후 10년마다. 나이는 교체일 기준 만 나이` : '';
-  return `<div class="timeline">${cells}</div>
-    <p class="legend">◎대길 ○길 –평 △주의 ✕흉 · <span class="now-dot"></span>현재 대운${startTxt}</p>`;
+  const gods = c.daeun.list.map(T.daeunLine).map(d => `<tr><th>${d.range}</th><td>${d.ganzhi} · ${d.gods} · ${d.stage}</td></tr>`).join('');
+  const years = c.seun.map(T.seunLine).map(d => `<tr><th>${d.year}년</th><td>${d.ganzhi} · ${d.gods}</td></tr>`).join('');
+  return yearCard(now) + yearCard(now + 1) + `<div class="card no-easy">
+    <h2>앞으로의 흐름</h2>
+    <div class="prose">${P(fut.lines)}</div>
+    <h3 class="sub">10년마다 바뀌는 큰 흐름</h3>
+    ${daeunTimeline(c)}
+    <h3 class="sub">해마다의 흐름</h3>
+    ${seunTimeline(c)}
+    <p class="mini-note">이 표는 다섯 기운만 보고 매긴 간단한 등급입니다. 내 사주 글자와 부딪히거나 어울리는지는 넣지 않았습니다. 해는 양력 2월 4일 무렵(입춘)에 바뀝니다.</p>
+    <details class="why"><summary>전문가용 근거</summary>
+      ${se ? `<p class="mini-note">첫 10년 운은 태어나서 ${se.years}년 ${se.months}개월 뒤(${se.ym})에 시작하고, 그 뒤 10년마다 바뀝니다. 나이는 바뀌는 날의 만 나이입니다.${c.input.hourUnknown ? ' 태어난 시간을 몰라 앞뒤로 두 달쯤 차이가 날 수 있습니다.' : ''}</p>` : ''}
+      ${fut.stageNote ? `<p class="mini-note">${fut.stageNote}</p>` : ''}
+      <table class="kv-table">${gods}</table><table class="kv-table yr">${years}</table>
+      ${termList(gods + years, ['대운', '세운', '십이운성'])}</details>
+  </div>` + `<div class="card no-easy"><h2>지나온 흐름</h2><div class="prose">${P(past.lines)}</div></div>`;
 }
 
+const tlCell = (top, x, cls) => `<div class="tl-cell f-${x.fortune.level} ${cls}">
+    <div class="tl-age">${top}</div>
+    <div class="tl-gz"><span style="color:${colorOf(x.stem)}">${x.stem}</span><span style="color:${colorOf(x.branch)}">${x.branch}</span></div>
+    <div class="tl-mark">${LEVEL_EASY[x.fortune.level]}</div></div>`;
+const tlWrap = (cells, label) => `<p class="tl-hint">옆으로 밀어 보세요</p><div class="tl-wrap"><div class="timeline" tabindex="0" role="group" aria-label="${label}">${cells}</div></div>`;
+function daeunTimeline(c) {
+  const i0 = c.daeun.currentIdx;
+  return tlWrap(c.daeun.list.map((d, i) => tlCell(`${i === i0 ? '지금 ' : ''}${d.age}세<br><small>${d.startYM.slice(0, 4)}년~</small>`, d, i === i0 ? 'current' : i < i0 ? 'past' : '')).join(''), '10년 흐름');
+}
 function seunTimeline(c) {
-  const cells = c.seun.map(s => {
-    const cur = s.year === (c.curSajuYear || c.today.getFullYear());
-    return `<div class="tl-cell sm f-${s.fortune.level} ${cur ? 'current' : ''}">
-      <div class="tl-age">${s.year}</div>
-      <div class="tl-gz"><span style="color:${colorOf(s.stem)}">${s.stem}</span><span style="color:${colorOf(s.branch)}">${s.branch}</span></div>
-      <div class="tl-god">${s.stemGod}</div>
-      <div class="tl-mark">${s.fortune.mark}</div>
-    </div>`;
-  }).join('');
-  return `<div class="timeline">${cells}</div>`;
+  const y0 = T.thisYearOf(c);
+  return tlWrap(c.seun.map(x => tlCell(`${x.year}년`, x, x.year === y0 ? 'current' : '')).join(''), '해마다의 흐름');
 }
-
-const pad = n => String(n).padStart(2, '0');

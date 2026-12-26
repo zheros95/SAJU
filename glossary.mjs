@@ -1,7 +1,7 @@
 // glossary.mjs — 사주 전문용어 쉬운 풀이
-// ① GLOSSARY: 용어 → 일반인용 한 줄 풀이 (원문 옆에 작은 글씨로 자동 부착)
-// ② annotate(): 렌더된 결과의 본문 텍스트에서 용어를 찾아 풀이를 끼워 넣음
-// ③ easySummaryCard(): 명식 탭 맨 위 "한눈에 보는 쉬운 요약" 카드
+// ① GLOSSARY: 용어 → 일반인용 한 줄 풀이
+// ② annotate(): 본문에서 용어를 찾아 풀이를 끼워 넣음. 쉬운 글(.no-easy)과 근거 줄(.jmeta)에는 붙이지 않는다
+// ③ termList(): 카드에 쓰인 용어만 모아 '용어 풀이' 목록으로 만듦
 
 export const GLOSSARY = {
   // ── 십성(十星) ──
@@ -32,7 +32,7 @@ export const GLOSSARY = {
   건록격: '스스로 벌어 제 힘으로 일어서는 자수성가형 구조',
   월겁격: '내 기운과 경쟁자의 기운이 강해 스스로 서되 분배에 신중해야 하는 구조',
   양인격: '칼처럼 날카롭고 강한 기운으로 밀어붙이는 강골형 구조',
-  격국: '사주 전체의 짜임새를 정리한 틀, 그 사람의 기본 설계도',
+  격국: '태어난 달의 기운으로 본 사주의 짜임새',
   십이운성: '기운이 태어나 자라고 스러지는 열두 단계 인생 주기',
   // ── 합·충·형 ──
   천간합: '하늘 글자 둘이 짝을 이뤄 서로 끌어당겨 묶이는 만남',
@@ -50,9 +50,9 @@ export const GLOSSARY = {
   도화살: '복숭아꽃처럼 사람의 눈길을 끄는 매력과 인기의 기운',
   역마살: '한곳에 머물지 못하고 여기저기 오가게 되는 이동과 변화의 기운',
   화개살: '화려함을 덮고 혼자만의 세계로 향하는 예술·사색의 기운',
-  백호살: '호랑이처럼 거친 에너지로, 다칠 수도 크게 쓰일 수도 있다는 기운',
+  백호살: '호랑이처럼 센 집중력과 추진력을 뜻하는 이름',
   괴강살: '별들의 우두머리라는 뜻으로, 강한 카리스마와 극단적 기복의 기운',
-  양인살: '내 힘이 칼날처럼 지나치게 넘쳐 추진력도 사고 위험도 큰 기운',
+  양인살: '내 힘이 세서 추진력이 강하지만 속도 조절이 필요한 기운',
   신살: '사주 글자의 특정 조합마다 붙여 놓은 행운·주의 표시 같은 별명들',
   // ── 기본 개념 ──
   일간: "태어난 날의 윗글자로, 사주 전체에서 '나 자신'을 뜻하는 기준점",
@@ -66,11 +66,11 @@ export const GLOSSARY = {
   구신: '부담 주는 기운 편에 서서 같이 거드는 기운',
   신강: "사주에서 '나'의 힘이 세서 자기 기운이 넘치는 상태",
   신약: "사주에서 '나'의 힘이 약해 주변의 도움이 필요한 상태",
-  극신약: "'나'의 힘이 바닥 수준으로 약해 거의 기댈 곳 없는 상태",
+  극신약: "'나'의 힘이 많이 약해 도와주는 기운이 꼭 필요한 상태",
   극신강: "'나'의 힘이 지나치게 넘쳐 한쪽으로 강하게 쏠린 상태",
-  중화: '어느 쪽으로도 치우치지 않게 기운이 고르게 잡힌 균형 상태',
+  중화: '나를 받쳐 주는 힘과 빼는 힘이 비슷한 상태',
   월령: '태어난 달이 쥐고 있는 계절의 힘, 사주에서 가장 센 영향력',
-  통근: '겉에 드러난 기운이 땅속에 뿌리를 내려 단단해진 상태',
+  통근: '겉에 드러난 기운을 아랫글자가 받쳐 주어 힘이 있음',
   투출: '땅속에 숨어 있던 기운이 겉으로 드러나 모습을 보인 것',
   조후: '사주가 춥고 더운지 마르고 습한지 살펴 온도와 습도를 맞추는 일',
   억부: '넘치는 기운은 눌러 주고 모자란 기운은 받쳐 주는 균형 잡기',
@@ -79,7 +79,23 @@ export const GLOSSARY = {
   일진: '하루 단위로 들어오는 그날그날의 운',
   궁위: '사주 여덟 칸이 저마다 맡은 가족·시기 같은 담당 구역',
   배우자궁: '태어난 날 아래 칸으로, 결혼 상대와 부부 관계를 보는 자리',
-  진태양시: '시계 시간이 아닌 실제 태양 위치로 따진 그 지역의 진짜 시각',
+  태양시: '시계가 아니라 해의 위치로 따진 시각. 이 앱은 서울 기준 평균 32분을 뺍니다',
+  // ── 근거 칸에 나오는 복합 용어 ──
+  식상생재: '재능을 쓴 것이 돈으로 이어지는 짜임새',
+  관인상생: '직장의 기운과 배움의 기운이 서로 이어져 받쳐 주는 짜임새',
+  재다신약: '재물의 기운은 많은데 내 힘이 약한 상태',
+  비겁쟁재: '비슷한 힘끼리 한 가지 재물을 두고 겨루는 모양',
+  재극인: '재물의 기운이 배움의 기운을 누름',
+  신강약: "사주에서 '나'의 힘이 센지 약한지",
+  십성: '나와 다른 글자의 관계를 열 가지로 나눈 이름',
+  오행: '나무·불·흙·쇠·물 다섯 기운',
+  투간: '아랫글자 속 기운이 윗글자로 드러난 것',
+  본기: '아랫글자가 가진 으뜸 기운',
+  월지: '태어난 달의 아랫글자',
+  일지: '태어난 날의 아랫글자, 배우자 자리',
+  원국: '태어날 때 정해진 사주 글자들',
+  합화: '두 글자가 만나 다른 기운으로 바뀌는 것',
+  배우자성: '이성이나 배우자를 뜻하는 글자',
 };
 
 // ───── 본문 용어 자동 풀이 부착 ─────
@@ -89,24 +105,25 @@ function buildRe() {
     .filter(t => t.length >= 2) // 한 글자 용어(병·사·묘 등)는 오인식 위험으로 제외
     .sort((a, b) => b.length - a.length) // 긴 용어 우선(정재격 > 정재)
     .map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  _re = terms.length ? new RegExp(terms.join('|'), 'g') : null;
+  _re = terms.length ? new RegExp(['천재성', '십이운성', ...terms].join('|'), 'g') : null; // '천재성'은 용어가 아니라 건너뛰려고 넣는다
 }
 
 // 풀이를 붙일 본문 영역만 (표·타임라인·배지 등 좁은 칸은 제외)
-const TARGETS = '.prose p, .luck-lines li, .sinsal-chip p, .pr-block p, .rel-chip p, .today-text p, .cp-sec-body, .cp-sec-rel, .pr-life, .mini-note';
+const TARGETS = '.prose p, .sinsal-chip p, .pr-block p, .rel-chip p, .mini-note';
 
 export function annotate(root) {
   if (!root) return;
   if (_re === null) buildRe();
   if (!_re) return;
   root.querySelectorAll(TARGETS).forEach(el => {
+    if (el.closest('.no-easy')) return;
     const scope = el.closest('.card, .today-card') || root;
     if (!scope.__easySeen) scope.__easySeen = new Set();
     const seen = scope.__easySeen;
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
       acceptNode(n) {
         if (!n.nodeValue || !n.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
-        if (n.parentElement && n.parentElement.closest('.easy')) return NodeFilter.FILTER_REJECT;
+        if (n.parentElement && n.parentElement.closest('.easy, .jmeta')) return NodeFilter.FILTER_REJECT;
         return NodeFilter.FILTER_ACCEPT;
       },
     });
@@ -123,7 +140,7 @@ export function annotate(root) {
         const term = m[0];
         frag.appendChild(document.createTextNode(text.slice(last, m.index) + term));
         last = m.index + term.length;
-        if (!seen.has(term)) { // 카드당 같은 용어는 1번만 풀이
+        if (GLOSSARY[term] && !seen.has(term)) { // 카드당 같은 용어는 1번만 풀이
           seen.add(term);
           const s = document.createElement('span');
           s.className = 'easy';
@@ -137,79 +154,10 @@ export function annotate(root) {
   });
 }
 
-// ───── 한눈에 보는 쉬운 요약 ─────
-const STEM_EASY = {
-  甲: ['우람한 큰 나무', '곧고 당당하게 자라는 타입. 리더 기질이 있고 원칙을 중시하지만, 굽히는 건 어려워합니다.'],
-  乙: ['유연한 풀·덩굴', '부드럽지만 끈질긴 생명력. 환경에 잘 적응하고 실속을 챙기는 현실 감각이 좋습니다.'],
-  丙: ['한낮의 태양', '밝고 화끈하며 숨기는 게 없는 타입. 사람들을 비추고 끌어모으는 에너지가 있습니다.'],
-  丁: ['어둠을 밝히는 촛불', '겉은 차분해도 속은 뜨거운 타입. 섬세하게 주변을 챙기고 한 분야를 깊이 파고듭니다.'],
-  戊: ['듬직한 큰 산', '쉽게 흔들리지 않는 묵직함. 믿음직하고 포용력 있지만 변화는 느린 편입니다.'],
-  己: ['곡식을 기르는 밭흙', '겉으로 드러나지 않게 주변을 키워주는 타입. 실속 있고 꼼꼼하며 현실적입니다.'],
-  庚: ['단단한 무쇠', '결단력 있고 의리를 중시하는 타입. 한번 마음먹으면 밀어붙이는 추진력이 강합니다.'],
-  辛: ['세공된 보석', '날카롭고 섬세하며 자존심이 강한 타입. 완성도와 품격을 추구합니다.'],
-  壬: ['드넓은 바다', '스케일이 크고 포용력 있는 타입. 지혜롭고 유연하지만 속을 다 보여주진 않습니다.'],
-  癸: ['촉촉한 빗물·이슬', '조용히 스며드는 타입. 직관과 감수성이 뛰어나고 변화에 민감합니다.'],
-};
-
-const STRENGTH_EASY = {
-  극신강: '내 힘이 아주 강하게 쏠려 있어, 그 힘을 밖으로 쓰는 활동이 특히 중요합니다.',
-  신강: '내 힘이 든든한 편이라, 스스로 결정하고 끌고 가는 힘이 좋습니다.',
-  중화: '내 힘이 균형 잡혀 있어, 상황에 따라 유연하게 움직일 수 있는 좋은 구조입니다.',
-  신약: '내 힘이 조금 부족해, 혼자 밀어붙이기보다 주변의 도움과 환경을 잘 활용할 때 더 잘 풀리는 타입입니다.',
-  극신약: '내 힘이 많이 약한 편이라, 함께하는 사람과 환경 선택이 특히 중요합니다.',
-};
-// 받침 유무로 조사 선택
-const jo = (w, a, b) => { const ch = w.charCodeAt(w.length - 1); return ch >= 0xac00 && ch <= 0xd7a3 && (ch - 0xac00) % 28 ? a : b; };
-const NUM_KO = { 8: '여덟', 6: '여섯' };
-// 용신이 '왜' 그 오행인지 — 가장 많은 오행과 처방이 다른 이유를 한 줄로
-function yongsinWhy(c, max) {
-  const ys = c.yongsin || {}, st = c.strength || {};
-  const me = st.dayElem, y = ys.primary;
-  const H = e => `${e}(${HANJA[e]})`;
-  if (!me || !y) return '';
-  if (st.level === '중화') return '힘의 균형이 잡혀 있어, 부족한 쪽을 살짝 보태는 처방입니다.';
-  if (ys.strong) return `${H(me)}인 나의 힘이 넘치는 편이라, 그 힘을 밖으로 흘려보내게 하는 오행입니다.`;
-  const drain = max && max !== me && max !== st.inElem ? `${H(max)}${jo(max, '이', '가')} 많아 ` : '';
-  if (y === st.inElem) return `${drain}${H(me)}인 나의 힘이 새는 편이라, 나를 길러 주는 ${H(y)}로 채우는 처방입니다.`;
-  if (y === me) return `${drain}${H(me)}인 나의 힘이 부족한 편이라, 나와 같은 ${H(y)}를 늘려 힘을 키우는 처방입니다.`;
-  return `${H(me)}인 나의 힘이 부족한 편이라, 균형을 잡아 주는 오행입니다.`;
-}
-
-const ELEM_EASY = {
-  목: '초록색, 식물, 숲, 새로 배우는 일',
-  화: '빨간색, 햇빛, 활기찬 활동, 자기표현',
-  토: '노란색, 흙·산, 규칙적인 생활, 중재 역할',
-  금: '흰색, 금속, 정리정돈, 원칙 있는 일',
-  수: '검정·파란색, 물가, 독서와 휴식, 유연한 사고',
-};
-const HANJA = { 목: '木', 화: '火', 토: '土', 금: '金', 수: '水' };
-
-export function easySummaryCard(c) {
-  const lines = [];
-  const se = STEM_EASY[c.dayStem];
-  if (se) lines.push(`<b>나라는 사람</b> — 당신을 자연에 비유하면 <b>${se[0]}</b>입니다. ${se[1]}`);
-  const lv = c.strength?.level;
-  const st = STRENGTH_EASY[lv];
-  if (st) lines.push(`<b>내 힘의 세기</b> — <b>${lv}</b>. ${st}`);
-  const ec = c.elementCount || {};
-  const keys = Object.keys(ec);
-  let max = null;
-  if (keys.length) {
-    max = keys.sort((a, b) => ec[b] - ec[a])[0];
-    const zero = keys.filter(k => !ec[k]);
-    const total = keys.reduce((a, k) => a + ec[k], 0);
-    lines.push(`<b>글자 개수</b> — 사주 ${NUM_KO[total] || total} 글자 중 <b>${max}(${HANJA[max]})</b>${jo(max, '이', '가')} ${ec[max]}개로 가장 많${zero.length ? `고, <b>${zero.join('·')}</b>${jo(zero[zero.length - 1], '은', '는')} 하나도 없습` : '습'}니다. 개수는 타고난 성향을 보여줄 뿐, 많다고 좋은 것도 없다고 나쁜 것도 아닙니다.`);
-  }
-  const y = c.yongsin?.primary;
-  if (y && ELEM_EASY[y]) {
-    const h = c.yongsin.helper;
-    lines.push(`<b>채우면 좋은 오행 · 용신</b> — <b>${y}(${HANJA[y]})</b>. ${yongsinWhy(c, max)}${h ? ` 이를 거드는 희신은 <b>${h}(${HANJA[h]})</b>입니다.` : ''} 생활에서는 ${ELEM_EASY[y]} 같은 것들을 가까이하면 좋습니다.`);
-  }
-  const gk = c.gyeokguk?.name;
-  if (gk) lines.push(`<b>타고난 패턴</b> — ${gk} 구조입니다.`); // 쉬운 풀이는 annotate()가 자동 부착
-  lines.push(`아래 자세한 풀이에서 <b>어려운 용어 옆 괄호</b>가 쉬운 설명입니다. 너무 깊이 읽기 어려우면 이 요약과 각 카드의 굵은 글씨만 봐도 충분합니다.`);
-  return `<div class="card easy-card">
-    <h2><i class="fas fa-seedling"></i> 한눈에 보는 쉬운 요약</h2>
-    <div class="prose">${lines.map(l => `<p>${l}</p>`).join('')}</div>
-  </div>`;
+// 용어 이름 목록 → '용어 풀이' HTML. 근거 문장에 실제로 나온 용어만 싣는다.
+export function termList(text, extra = []) {
+  if (_re === null) buildRe();
+  const plain = String(text).replace(/<[^>]+>/g, ' ');
+  const found = [...new Set([...extra, ...(plain.match(_re) || [])])].filter(t => GLOSSARY[t]);
+  return found.length ? `<div class="terms"><b>용어 풀이</b><dl>${found.map(t => `<div><dt>${t}</dt><dd>${GLOSSARY[t]}</dd></div>`).join('')}</dl></div>` : '';
 }

@@ -4,31 +4,29 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>전통 사주 명리 분석</title>
-  <link rel="stylesheet" href="style.css?v=19" />
+  <link rel="stylesheet" href="style.css?v=20" />
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#0b0c10" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="사주명리" />
   <link rel="apple-touch-icon" href="icon-192.png" />
-  <link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@300;400;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 </head>
 <body>
   <div class="stars-bg"></div>
   <main class="glass-container">
     <header>
       <h1>전통 사주 명리 분석</h1>
-      <p>자평명리(子平命理) 기반 · 명식 · 대운 · 세운 · 재물/직업/연애/건강운</p>
+      <p>쉬운 말로 보는 나와 올해</p>
     </header>
 
     <!-- 입력 폼 -->
     <form id="saju-form" novalidate>
       <!-- 무엇을 볼까: 다중 선택 -->
       <div class="form-group view-pick">
-        <label>무엇을 볼까? <span class="hint">(여러 개 선택 가능 · 2개 이상이면 통합 분석)</span></label>
-        <div class="pick-toggle">
+        <div class="f-label" id="lb-view">무엇을 볼까요? <span class="hint">(여러 개 고를 수 있어요)</span></div>
+        <div class="pick-toggle" role="group" aria-labelledby="lb-view">
           <label class="pick-opt"><input type="checkbox" name="view" value="saju" checked><span>📜 전통사주</span></label>
           <label class="pick-opt"><input type="checkbox" name="view" value="gwansang"><span>👁️ 관상</span></label>
           <label class="pick-opt"><input type="checkbox" name="view" value="susang"><span>✋ 수상</span></label>
@@ -37,7 +35,7 @@
 
       <!-- 사주 입력 영역 (전통사주 선택 시 표시) -->
       <div id="saju-section">
-      <div class="mode-toggle">
+      <div class="mode-toggle" role="radiogroup" aria-label="보기 방식">
         <label class="mode-opt"><input type="radio" name="mode" value="solo" checked><span>🧍 혼자 보기</span></label>
         <label class="mode-opt"><input type="radio" name="mode" value="couple"><span>💕 궁합 보기</span></label>
       </div>
@@ -45,91 +43,83 @@
       <div class="person-block" id="person1">
         <h3 class="person-title hidden">나의 정보</h3>
         <div class="form-group">
-          <label>생년월일</label>
+          <div class="f-label">생년월일</div>
+          <div class="seg" role="radiogroup" aria-label="양력 음력">
+            <label class="seg-opt"><input type="radio" name="calendarType" value="solar" checked><span>양력</span></label>
+            <label class="seg-opt"><input type="radio" name="calendarType" value="lunar"><span>음력</span></label>
+          </div>
           <div class="select-row">
-            <select id="birth-year" required></select>
-            <select id="birth-month" required></select>
-            <select id="birth-day" required></select>
+            <select id="birth-year" aria-label="태어난 해"></select>
+            <select id="birth-month" aria-label="태어난 달"></select>
+            <select id="birth-day" aria-label="태어난 날"></select>
           </div>
-        </div>
-        <div class="form-group">
-          <label>태어난 시간 <span class="hint">(모르면 '시간 모름'으로 두세요)</span></label>
-          <div class="select-row">
-            <select id="birth-hour"></select>
-            <select id="birth-minute"></select>
-          </div>
-        </div>
-        <div class="form-group grid-2">
-          <div class="input-wrapper">
-            <label>역법 선택</label>
-            <div class="radio-row">
-              <label><input type="radio" name="calendarType" value="solar" checked> 양력</label>
-              <label><input type="radio" name="calendarType" value="lunar"> 음력</label>
-            </div>
-          </div>
-          <div class="input-wrapper hidden" id="leap-month-wrapper">
-            <label>윤달 여부</label>
-            <div class="radio-row">
-              <label><input type="radio" name="isLeap" value="false" checked> 평달</label>
-              <label><input type="radio" name="isLeap" value="true"> 윤달</label>
+          <div class="leap-box hidden" id="leap-month-wrapper">
+            <p id="leap-note"></p>
+            <div class="seg" role="radiogroup" aria-label="평달 윤달">
+              <label class="seg-opt"><input type="radio" name="isLeap" value="false" checked><span>먼저 온 달(평달)</span></label>
+              <label class="seg-opt"><input type="radio" name="isLeap" value="true"><span>나중에 온 달(윤달)</span></label>
             </div>
           </div>
         </div>
         <div class="form-group">
-          <label>성별 <span class="hint">(대운 방향 계산에 필요)</span></label>
-          <div class="radio-row">
-            <label><input type="radio" name="gender" value="male" checked> 남성</label>
-            <label><input type="radio" name="gender" value="female"> 여성</label>
+          <div class="f-label">태어난 시간 <span class="hint">(모르면 ‘시간 모름’으로 두세요)</span></div>
+          <div class="select-row">
+            <select id="birth-hour" aria-label="태어난 시"></select>
+            <select id="birth-minute" aria-label="태어난 분"></select>
           </div>
         </div>
+        <div class="form-group">
+          <div class="f-label">성별 <span class="hint">(10년마다 바뀌는 운의 순서를 정할 때 써요)</span></div>
+          <div class="seg" role="radiogroup" aria-label="성별">
+            <label class="seg-opt"><input type="radio" name="gender" value="male"><span>남성</span></label>
+            <label class="seg-opt"><input type="radio" name="gender" value="female"><span>여성</span></label>
+          </div>
+        </div>
+        <p class="confirm-line" id="confirm"></p>
       </div>
 
       <div class="person-block hidden" id="person2">
         <h3 class="person-title">💕 상대방 정보</h3>
         <div class="form-group">
-          <label>생년월일</label>
+          <div class="f-label">생년월일</div>
+          <div class="seg" role="radiogroup" aria-label="상대방 양력 음력">
+            <label class="seg-opt"><input type="radio" name="calendarType2" value="solar" checked><span>양력</span></label>
+            <label class="seg-opt"><input type="radio" name="calendarType2" value="lunar"><span>음력</span></label>
+          </div>
           <div class="select-row">
-            <select id="birth-year2"></select>
-            <select id="birth-month2"></select>
-            <select id="birth-day2"></select>
+            <select id="birth-year2" aria-label="상대방 태어난 해"></select>
+            <select id="birth-month2" aria-label="상대방 태어난 달"></select>
+            <select id="birth-day2" aria-label="상대방 태어난 날"></select>
           </div>
-        </div>
-        <div class="form-group">
-          <label>태어난 시간 <span class="hint">(모르면 '시간 모름'으로 두세요)</span></label>
-          <div class="select-row">
-            <select id="birth-hour2"></select>
-            <select id="birth-minute2"></select>
-          </div>
-        </div>
-        <div class="form-group grid-2">
-          <div class="input-wrapper">
-            <label>역법 선택</label>
-            <div class="radio-row">
-              <label><input type="radio" name="calendarType2" value="solar" checked> 양력</label>
-              <label><input type="radio" name="calendarType2" value="lunar"> 음력</label>
-            </div>
-          </div>
-          <div class="input-wrapper hidden" id="leap-month-wrapper2">
-            <label>윤달 여부</label>
-            <div class="radio-row">
-              <label><input type="radio" name="isLeap2" value="false" checked> 평달</label>
-              <label><input type="radio" name="isLeap2" value="true"> 윤달</label>
+          <div class="leap-box hidden" id="leap-month-wrapper2">
+            <p id="leap-note2"></p>
+            <div class="seg" role="radiogroup" aria-label="상대방 평달 윤달">
+              <label class="seg-opt"><input type="radio" name="isLeap2" value="false" checked><span>먼저 온 달(평달)</span></label>
+              <label class="seg-opt"><input type="radio" name="isLeap2" value="true"><span>나중에 온 달(윤달)</span></label>
             </div>
           </div>
         </div>
         <div class="form-group">
-          <label>성별</label>
-          <div class="radio-row">
-            <label><input type="radio" name="gender2" value="female" checked> 여성</label>
-            <label><input type="radio" name="gender2" value="male"> 남성</label>
+          <div class="f-label">태어난 시간 <span class="hint">(모르면 ‘시간 모름’으로 두세요)</span></div>
+          <div class="select-row">
+            <select id="birth-hour2" aria-label="상대방 태어난 시"></select>
+            <select id="birth-minute2" aria-label="상대방 태어난 분"></select>
           </div>
         </div>
+        <div class="form-group">
+          <div class="f-label">성별 <span class="hint">(10년마다 바뀌는 운의 순서를 정할 때 써요)</span></div>
+          <div class="seg" role="radiogroup" aria-label="상대방 성별">
+            <label class="seg-opt"><input type="radio" name="gender2" value="male"><span>남성</span></label>
+            <label class="seg-opt"><input type="radio" name="gender2" value="female"><span>여성</span></label>
+          </div>
+        </div>
+        <p class="confirm-line" id="confirm2"></p>
       </div>
       </div><!-- /#saju-section -->
 
       <!-- 관상: 얼굴 사진 -->
       <div class="upload-block hidden" id="face-block">
-        <label>👁️ 관상 — 얼굴 사진 <span class="hint">(정면 · 밝은 곳 · 무표정)</span></label>
+        <div class="f-label">👁️ 관상 — 얼굴 사진 <span class="hint">(정면 · 밝은 곳 · 무표정)</span></div>
         <div class="uploader" id="face-uploader">
           <input type="file" accept="image/*" id="face-file" hidden>
           <input type="file" accept="image/*" capture="user" id="face-cam" hidden>
@@ -151,7 +141,7 @@
 
       <!-- 수상: 손바닥 사진 -->
       <div class="upload-block hidden" id="palm-block">
-        <label>✋ 수상 — 손바닥 사진 <span class="hint">(주로 쓰는 손 · 손목까지 · 활짝 펴서)</span></label>
+        <div class="f-label">✋ 수상 — 손바닥 사진 <span class="hint">(주로 쓰는 손 · 손목까지 · 활짝 펴서)</span></div>
         <div class="uploader" id="palm-uploader">
           <input type="file" accept="image/*" id="palm-file" hidden>
           <input type="file" accept="image/*" capture="environment" id="palm-cam" hidden>
@@ -172,59 +162,56 @@
       </div>
 
       <button type="submit" class="submit-btn">분석하기 ✨</button>
-      <p class="form-note">※ 사주: 양력 1900~2050년, <b>한국 출생 기준</b>(서울 경도 진태양시 자동 보정 · 1954~61년 표준시 자동 보정 · 서머타임과 해외 출생은 미지원). 관상·수상 사진은 브라우저에서만 처리하며 서버로 전송하지 않습니다.</p>
+      <p class="form-note">※ 1930년부터 올해까지 <b>한국에서 태어난 분</b> 기준입니다. 옛 표준시와 서머타임, 서울의 해 위치(평균 32분)를 자동으로 맞춥니다. 태어난 지역과 계절에 따라 몇 분 차이가 있을 수 있습니다. 관상·수상 사진은 이 기기 안에서만 처리하고 어디로도 보내지 않습니다.</p>
     </form>
 
     <!-- 1인 결과 -->
     <section id="result-section" class="hidden">
       <div id="result-head" class="result-head"></div>
+      <div id="overview"></div>
       <div id="today-banner"></div>
 
-      <div class="easy-bar">
-        <label class="easy-toggle"><input type="checkbox" class="easy-toggle-input" checked> 🔰 쉬운 풀이 함께 보기</label>
+      <div id="tabs-top"></div>
+      <nav class="tabs" role="tablist" aria-label="풀이 고르기">
+        <button type="button" class="tab-btn active" role="tab" id="tb-chart" aria-controls="tab-chart" aria-selected="true" data-tab="chart">나는 어떤&nbsp;사람</button>
+        <button type="button" class="tab-btn" role="tab" id="tb-luck" aria-controls="tab-luck" aria-selected="false" data-tab="luck">돈·일·<wbr>사랑·건강</button>
+        <button type="button" class="tab-btn" role="tab" id="tb-time" aria-controls="tab-time" aria-selected="false" data-tab="time">올해와 앞으로</button>
+        <button type="button" class="tab-btn hidden" role="tab" id="tb-gwansang" aria-controls="tab-gwansang" aria-selected="false" data-tab="gwansang">관상</button>
+        <button type="button" class="tab-btn hidden" role="tab" id="tb-susang" aria-controls="tab-susang" aria-selected="false" data-tab="susang">수상</button>
+        <button type="button" class="tab-btn hidden" role="tab" id="tb-integration" aria-controls="tab-integration" aria-selected="false" data-tab="integration">나란히 보기</button>
+      </nav>
+      <div class="easy-bar hidden">
+        <label class="easy-toggle"><input type="checkbox" class="easy-toggle-input" checked> 어려운 용어 옆에 풀이 보기</label>
       </div>
 
-      <nav class="tabs">
-        <button class="tab-btn active" data-tab="chart"><i class="fas fa-yin-yang"></i> 명식·종합</button>
-        <button class="tab-btn" data-tab="luck"><i class="fas fa-clover"></i> 재물·직업·연애·건강</button>
-        <button class="tab-btn" data-tab="time"><i class="fas fa-hourglass-half"></i> 과거·올해·미래</button>
-        <button class="tab-btn hidden" data-tab="gwansang"><i class="fas fa-eye"></i> 관상</button>
-        <button class="tab-btn hidden" data-tab="susang"><i class="fas fa-hand"></i> 수상</button>
-        <button class="tab-btn hidden" data-tab="integration"><i class="fas fa-circle-nodes"></i> 통합</button>
-      </nav>
-      <p class="tabs-hint">👆 위 버튼을 눌러 풀이를 골라 볼 수 있어요</p>
+      <div class="tab-panel" id="tab-chart" role="tabpanel" aria-labelledby="tb-chart"></div>
+      <div class="tab-panel hidden" id="tab-luck" role="tabpanel" aria-labelledby="tb-luck"></div>
+      <div class="tab-panel hidden" id="tab-time" role="tabpanel" aria-labelledby="tb-time"></div>
+      <div class="tab-panel hidden" id="tab-gwansang" role="tabpanel" aria-labelledby="tb-gwansang"></div>
+      <div class="tab-panel hidden" id="tab-susang" role="tabpanel" aria-labelledby="tb-susang"></div>
+      <div class="tab-panel hidden" id="tab-integration" role="tabpanel" aria-labelledby="tb-integration"></div>
 
-      <div class="tab-panel" id="tab-chart"></div>
-      <div class="tab-panel hidden" id="tab-luck"></div>
-      <div class="tab-panel hidden" id="tab-time"></div>
-      <div class="tab-panel hidden" id="tab-gwansang"></div>
-      <div class="tab-panel hidden" id="tab-susang"></div>
-      <div class="tab-panel hidden" id="tab-integration"></div>
-
-      <p class="disclaimer">본 분석은 전통 명리학(자평명리) 이론을 참고한 <b>간이 규칙 기반의 참고용 해석</b>입니다. 종격 등 외격, 합화의 세력 판단, 격국 성패 같은 정밀 간명은 포함하지 않으며, 사주명리는 통계적·과학적으로 증명된 학문이 아닙니다. 운명은 정해진 것이 아니라 개척하는 것입니다.</p>
+      <p class="disclaimer">전통 명리 이론을 간단한 규칙으로 옮긴 <b>참고용 풀이</b>입니다. 사주는 과학적으로 증명된 학문이 아니며, 특수한 사주(종격 등)는 따로 판단하지 않습니다. 중요한 결정은 이 결과만 보고 하지 마세요.</p>
       <div class="result-btns">
-        <button class="submit-btn outline-btn" id="save-btn"><i class="fas fa-file-pdf"></i> PDF로 저장</button>
-        <button class="submit-btn outline-btn" id="reset-btn">다시 입력하기 ↺</button>
+        <button type="button" class="submit-btn outline-btn" id="save-btn"><i class="fas fa-file-pdf"></i> PDF로 저장</button>
+        <button type="button" class="submit-btn outline-btn" id="reset-btn">다시 입력하기 ↺</button>
       </div>
     </section>
 
     <!-- 궁합 결과 -->
     <section id="couple-result" class="hidden">
       <div id="couple-head"></div>
-      <div class="easy-bar">
-        <label class="easy-toggle"><input type="checkbox" class="easy-toggle-input" checked> 🔰 쉬운 풀이 함께 보기</label>
-      </div>
       <div id="couple-body"></div>
-      <p class="disclaimer">궁합 분석은 두 명식의 일간·배우자궁·오행·십성 관계를 종합한 <b>참고용 해석</b>입니다. 점수가 낮아도 노력과 이해로 충분히 좋은 관계를 만들 수 있으며, 점수가 높아도 서로의 노력이 있어야 합니다.</p>
+      <p class="disclaimer">두 사람의 사주 글자를 견준 <b>참고용 풀이</b>입니다. 점수가 낮아도 서로 이해하면 좋은 관계가 될 수 있고, 점수가 높아도 노력이 필요합니다.</p>
       <div class="result-btns">
-        <button class="submit-btn outline-btn" id="couple-save-btn"><i class="fas fa-file-pdf"></i> PDF로 저장</button>
-        <button class="submit-btn outline-btn" id="couple-reset-btn">다시 입력하기 ↺</button>
+        <button type="button" class="submit-btn outline-btn" id="couple-save-btn"><i class="fas fa-file-pdf"></i> PDF로 저장</button>
+        <button type="button" class="submit-btn outline-btn" id="couple-reset-btn">다시 입력하기 ↺</button>
       </div>
     </section>
 
   </main>
 
-  <script type="module" src="app.js?v=32"></script>
+  <script type="module" src="app.js?v=33"></script>
   <script>
     // 로컬 개발(localhost)에선 서비스워커를 등록하지 않아 캐시 꼬임을 방지
     if ('serviceWorker' in navigator && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {

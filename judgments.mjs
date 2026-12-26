@@ -6,7 +6,7 @@
 // '있다'와 '작용한다'를 구분한다: 십성이 있어도 투간·통근·월령·위치(연결)·일간 지지력·방해 관계를 본 뒤에만 성립으로 둔다.
 // 기준: 자평 계열의 통상적 원칙(투간·통근·인접 연결·억부)을 간이 적용. 합화 성립, 형충에 의한 손상은 아직 미반영(한계에 표기).
 
-import { STEM_ELEM, BRANCH_MAIN, HIDDEN_STEMS, TENGOD_GROUP, tenGodOfStem, tenGodOfBranch } from './saju_engine.mjs?v=14';
+import { STEM_ELEM, BRANCH_MAIN, HIDDEN_STEMS, TENGOD_GROUP, tenGodOfStem, tenGodOfBranch } from './saju_engine.mjs?v=15';
 
 const POS = ['year', 'month', 'day', 'hour'];
 const POS_KO = { year: '연', month: '월', day: '일', hour: '시' };
@@ -74,8 +74,9 @@ function connected(a, b) {
 }
 const atLeast = (lv, min) => ['none', 'weak', 'mid', 'strong'].indexOf(lv) >= ['none', 'weak', 'mid', 'strong'].indexOf(min);
 
-function J(id, claim, delta) {
-  return { id, claim, delta, status: '성립', evidence: [], counter: [], conditions: [], hold: [] };
+// v: 같은 id 안에서 문장이 갈리는 변형(plain.mjs의 쉬운 문장표가 쓴다)
+function J(id, claim, delta, v = null) {
+  return { id, claim, delta, v, status: '성립', evidence: [], counter: [], conditions: [], hold: [] };
 }
 function settle(j) {
   if (j.status === '성립' && j.counter.length) j.status = '조건부';
@@ -99,10 +100,10 @@ export function buildJudgments(c) {
     const jae = f.재성, sik = f.식상, bi = f.비겁, in_ = f.인성, gwan = f.관성;
     // 1) 재성 세력
     let j;
-    if (jae.level === 'strong') { j = J('jae_force', '재물의 기운(재성)이 힘 있게 자리해, 돈을 벌고 굴리는 감각이 뚜렷한 편', 14); j.evidence.push(jae.desc); }
-    else if (jae.level === 'mid') { j = J('jae_force', '재성이 드러나 있으나 뿌리가 약해, 재물 감각은 있되 꾸준함은 운의 뒷받침이 필요', 6); j.evidence.push(jae.desc); j.conditions.push('재성이 통근하거나 재성 운이 들어올 때 뚜렷해짐'); }
-    else if (jae.level === 'weak') { j = J('jae_force', '재성이 지장간에만 있어 겉으로 드러나지 않음 — 재물 감각을 단정하지 않음', 0); j.status = '보류'; j.evidence.push(jae.desc); j.conditions.push('재성이 운에서 투출될 때 판단 가능'); }
-    else { j = J('jae_force', '재성이 없어 돈을 직접 좇기보다 명예·전문성으로 가치를 쌓는 경로가 어울림', -6); j.evidence.push(jae.desc); }
+    if (jae.level === 'strong') { j = J('jae_force', '재물의 기운(재성)이 힘 있게 자리해, 돈을 벌고 굴리는 감각이 뚜렷한 편', 14, 'strong'); j.evidence.push(jae.desc); }
+    else if (jae.level === 'mid') { j = J('jae_force', '재성이 드러나 있으나 뿌리가 약해, 재물 감각은 있되 꾸준함은 운의 뒷받침이 필요', 6, 'mid'); j.evidence.push(jae.desc); j.conditions.push('재성이 통근하거나 재성 운이 들어올 때 뚜렷해짐'); }
+    else if (jae.level === 'weak') { j = J('jae_force', '재성이 지장간에만 있어 겉으로 드러나지 않음 — 재물 감각을 단정하지 않음', 0, 'weak'); j.status = '보류'; j.evidence.push(jae.desc); j.conditions.push('재성이 운에서 투출될 때 판단 가능'); }
+    else { j = J('jae_force', '재성이 없어 돈을 직접 좇기보다 명예·전문성으로 가치를 쌓는 경로가 어울림', -6, 'none'); j.evidence.push(jae.desc); }
     push('wealth', j);
 
     // 2) 식상생재 — 있음 ≠ 작용함
@@ -113,7 +114,7 @@ export function buildJudgments(c) {
       else {
         if (!connected(sik, jae)) j.counter.push('식상과 재성이 떨어진 기둥에 있어 연결이 약함(인접 기둥이어야 생이 통함)');
         if (weakDay) j.counter.push(`일간이 ${lv}이라 벌어들인 재를 감당할 힘이 부족(재다신약 쪽으로 기움)`);
-        if (in_.level === 'strong') j.counter.push('인성이 강해 식상을 극(도식)하므로 재능의 발현이 눌릴 수 있음');
+        if (in_.level === 'strong') j.counter.push('인성이 강해 식상을 누름 — 재능의 발현이 눌릴 수 있음');
         j.conditions.push('식상·재성이 인접하고 일간이 중화 이상일 때만 "재능이 곧 수입" 풀이를 적용');
       }
       push('wealth', j);
@@ -144,7 +145,7 @@ export function buildJudgments(c) {
     // 6) 편재/정재 성향 — 투간·본기만 세고 지장간은 제외
     const pj = jae.gods['편재'] || 0, jj = jae.gods['정재'] || 0;
     if (pj || jj) {
-      j = J('jae_kind', pj > jj ? '사업·투자처럼 크게 움직이는 돈(편재)과 인연' : '월급·임대처럼 꾸준한 돈(정재)에 강함', 0);
+      j = J('jae_kind', pj > jj ? '사업·투자처럼 크게 움직이는 돈(편재)과 인연' : '월급·임대처럼 꾸준한 돈(정재)에 강함', 0, pj > jj ? '편재' : '정재');
       j.evidence.push(`편재 ${pj} · 정재 ${jj} (투간·지지 본기 기준)`);
       if (pj && jj) j.counter.push('편재·정재가 섞여 있어 한쪽으로 단정하기 어려움');
       push('wealth', j);
@@ -153,7 +154,7 @@ export function buildJudgments(c) {
     const yongIsJae = c.yongsin && c.yongsin.primary && groupOfElemForDay(c.dayStem, c.yongsin.primary) === '재성';
     const gyeokIsJae = c.gyeokguk && TENGOD_GROUP[c.gyeokguk.baseGod] === '재성';
     if (yongIsJae || gyeokIsJae) {
-      j = J('jae_role', yongIsJae ? '재성이 용신이라 재물 활동이 곧 균형을 잡는 길' : `격국이 ${c.gyeokguk.name}이라 재물이 인생의 주제`, 6);
+      j = J('jae_role', yongIsJae ? '재성이 용신이라 재물 활동이 곧 균형을 잡는 길' : `격국이 ${c.gyeokguk.name}이라 재물이 인생의 주제`, 6, yongIsJae ? 'yong' : 'gyeok');
       if (yongIsJae) j.evidence.push(`용신 ${c.yongsin.primary} = 재성 (${c.yongsin.method})`);
       if (gyeokIsJae) j.evidence.push(`격국 ${c.gyeokguk.name} (월지 ${c.gyeokguk.monthBranch} 본기 ${c.gyeokguk.mainGod}${c.gyeokguk.transparent ? ', 투출' : ', 미투출'})`);
       if (gyeokIsJae && !atLeast(jae.level, 'mid')) j.counter.push('격의 글자가 드러나지 않아 격이 온전하지 않음');
@@ -165,7 +166,7 @@ export function buildJudgments(c) {
       j = J('daeun_jae', `지금의 큰 운(${cur.stem}${cur.branch})에 재물의 기운이 들어와 돈 관련 활동이 활발한 시기`, 8);
       j.evidence.push(`대운 ${cur.stem}(${cur.stemGod}) ${cur.branch}(${cur.branchGod}), ${cur.age}~${cur.endAge}세`);
       if (weakDay) j.counter.push('일간이 약해 들어온 재를 감당하기 어려울 수 있음 — 재는 늘어도 지출·부담도 같이 늘 수 있음');
-      j.conditions.push('원국의 재성과 같은 자리를 건드리는지(합·충)는 아직 반영하지 않음');
+      j.conditions.push('원국의 재성과 같은 자리를 건드리는지(합·충)는 반영하지 않음');
       push('wealth', j);
     }
   }
@@ -177,7 +178,7 @@ export function buildJudgments(c) {
     const gg = c.gyeokguk;
     j = J('gyeok', `타고난 그릇(격국)은 ${gg.name}`, 0);
     j.evidence.push(`월지 ${gg.monthBranch} 본기 ${gg.mainGod}, ${gg.transparent ? '격의 글자가 천간에 투출' : '투출 없이 월지 본기로 취격'}`);
-    j.hold.push('격의 성패(成敗)·구응(救應)은 아직 판단하지 않음');
+    j.hold.push('격국이 온전한지(성패·구응)는 판단하지 않음');
     push('career', j);
 
     // 관인상생
@@ -197,7 +198,7 @@ export function buildJudgments(c) {
     if (atLeast(sik.level, 'mid')) {
       j = J('sik_force', '재능을 펼치는 기운(식상)이 있어 기술·창작·교육·전문서비스처럼 능력을 직접 보여주는 일이 맞음', sik.level === 'strong' ? 10 : 5);
       j.evidence.push(sik.desc);
-      if (in_.level === 'strong') j.counter.push('인성이 강해 식상을 누르므로(도식) 표현보다 학습·자격 쪽으로 기울 수 있음');
+      if (in_.level === 'strong') j.counter.push('인성이 강해 식상을 누름 — 표현보다 학습·자격 쪽으로 기울 수 있음');
       if (weakDay && sik.level === 'strong') j.counter.push('일간이 약한데 식상이 강하면 기운이 새어 나가 지치기 쉬움');
       push('career', j);
     }
@@ -229,17 +230,17 @@ export function buildJudgments(c) {
     const sp = f[spouseGrp], name = male ? '이성(여성)을 뜻하는 기운' : '이성(남성)을 뜻하는 기운';
     const cnt = sp.stems.length + sp.mains.length;
     let j;
-    if (sp.level === 'strong' && cnt >= 3) { j = J('spouse_force', `${name}이 많아 이성 인연은 풍부하지만 관계가 복잡해지기 쉬움`, 4); }
-    else if (atLeast(sp.level, 'mid')) { j = J('spouse_force', `${name}이 드러나 있어 이성 인연과 배우자 복이 무난`, 14); }
-    else if (sp.level === 'weak') { j = J('spouse_force', `${name}이 지장간에만 있어 인연이 늦거나 드러나지 않는 편`, -4); j.conditions.push('그 기운이 운에서 투출될 때 인연이 활발'); }
-    else { j = J('spouse_force', `${name}이 없어 인연이 늦거나 적극적으로 다가가야 함`, -8); j.conditions.push('그 기운이 들어오는 운에 인연이 열림'); }
+    if (sp.level === 'strong' && cnt >= 3) { j = J('spouse_force', `${name}이 많아 이성 인연은 풍부하지만 관계가 복잡해지기 쉬움`, 4, 'many'); }
+    else if (atLeast(sp.level, 'mid')) { j = J('spouse_force', `${name}이 드러나 있어 이성 인연과 배우자 복이 무난`, 14, 'mid'); }
+    else if (sp.level === 'weak') { j = J('spouse_force', `${name}이 지장간에만 있어 인연이 늦거나 드러나지 않는 편`, -4, 'weak'); j.conditions.push('그 기운이 운에서 투출될 때 인연이 활발'); }
+    else { j = J('spouse_force', `${name}이 없어 인연이 늦거나 적극적으로 다가가야 함`, -8, 'none'); j.conditions.push('그 기운이 들어오는 운에 인연이 열림'); }
     j.evidence.push(sp.desc);
     push('love', j);
 
     const dayB = c.pillarInfo.day;
     j = J('spouse_palace', `배우자 자리(일지)는 ${dayB.branch}, 그 기운은 ${dayB.branchGod}`, 0);
     j.evidence.push(`일지 본기 ${BRANCH_MAIN[dayB.branch]} → ${dayB.branchGod}`);
-    j.hold.push('일지가 합·충으로 흔들리는지는 합충 탭 참고 — 여기서는 반영하지 않음');
+    j.hold.push('일지가 합·충으로 흔들리는지는 ‘글자끼리의 관계’ 카드에서 확인 — 여기서는 반영하지 않음');
     push('love', j);
 
     if (c.sinsal.some(x => x.name === '도화살')) {
@@ -255,7 +256,7 @@ export function buildJudgments(c) {
       push('love', j);
     }
     if (!male && f.식상.level === 'strong' && atLeast(f.관성.level, 'weak')) {
-      j = J('love_sanggwan', '표현·재능의 기운이 강해 배우자 기운(관성)과 부딪히기 쉬움(상관견관 경향)', -6);
+      j = J('love_sanggwan', '표현·재능의 기운이 강해 배우자 기운(관성)과 부딪히기 쉬움(식상이 관성을 누름)', -6);
       j.evidence.push('식상 ' + f.식상.desc, '관성 ' + f.관성.desc);
       if (atLeast(f.재성.level, 'mid')) j.counter.push('재성이 있어 식상→재→관으로 통관되므로 충돌이 완화');
       if (f.인성.level === 'strong') j.counter.push('인성이 식상을 제어해 완화');

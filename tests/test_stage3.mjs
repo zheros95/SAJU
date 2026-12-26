@@ -22,10 +22,10 @@ ok(f.인성.monthLing && f.인성.level === 'strong', `인성 월령(亥) → �
 let c = mk({ year: ['戊', '辰'], month: ['丙', '寅'], day: ['甲', '子'], hour: ['乙', '卯'] });
 let J = buildJudgments(c); let sj = J.wealth.find(j => j.id === 'siksang_saengjae');
 ok(sj && sj.status === '성립', `식상·재성 인접 + 중화 + 인성 중 → 식상생재 ${sj && sj.status}`);
-// 같은 구조에 인성만 강해지면(일지·시지 본기 수) 도식 반대 근거로 조건부
+// 같은 구조에 인성만 강해지면(일지·시지 본기 수) 반대 근거로 조건부
 c = mk({ year: ['戊', '辰'], month: ['丙', '寅'], day: ['甲', '子'], hour: ['乙', '亥'] });
 J = buildJudgments(c); sj = J.wealth.find(j => j.id === 'siksang_saengjae');
-ok(sj && sj.status === '조건부' && sj.counter.some(x => x.includes('도식')), `인성 강 → ${sj && sj.status} (도식)`);
+ok(sj && sj.status === '조건부' && sj.counter.some(x => x.includes('인성이 강해 식상을 누름')), `인성 강 → ${sj && sj.status} (인성이 식상을 누름)`);
 // (b) 같은 글자인데 일간 신약 → 조건부, 반대 근거에 재다신약 언급
 c = mk({ year: ['戊', '辰'], month: ['丙', '寅'], day: ['甲', '子'], hour: ['乙', '亥'] }, { strength: { level: '신약', ratio: 0.35 } });
 J = buildJudgments(c); sj = J.wealth.find(j => j.id === 'siksang_saengjae');

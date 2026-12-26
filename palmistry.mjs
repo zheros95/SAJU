@@ -56,7 +56,8 @@ export function measureHand(pt) {
 
 // 손 사진 → 손유형·좌우·손가락 비율·관절점 (손을 못 찾으면 null)
 // 좌우 판별: 손바닥이 보이는 사진 전제. 손목→검지 뿌리, 손목→소지 뿌리 벡터의 외적 부호는
-// 사진이 기울거나 뒤집혀도 변하지 않는다 — 오른손바닥 양수, 왼손바닥 음수.
+// 사진이 기울거나 뒤집혀도 변하지 않는다. 화면 좌표(y가 아래로 커짐)에서 오른손바닥은 음수, 왼손바닥은 양수다.
+export const sideOf = lm => ((lm[5].x - lm[0].x) * (lm[17].y - lm[0].y) - (lm[5].y - lm[0].y) * (lm[17].x - lm[0].x) < 0 ? 'right' : 'left');
 export async function detectHandType(imgEl) {
   const res = await detectHandJoints(imgEl);
   if (!res.landmarks || !res.landmarks.length) return null;
@@ -65,9 +66,7 @@ export async function detectHandType(imgEl) {
   const H = imgEl.naturalHeight || imgEl.height || 1;
   const m = measureHand(lm.map(q => [q.x * W, q.y * H]));
   const out = classifyHand(m.squareness, m.fingerRatio);
-  const v1 = [lm[5].x - lm[0].x, lm[5].y - lm[0].y];
-  const v2 = [lm[17].x - lm[0].x, lm[17].y - lm[0].y];
-  out.side = v1[0] * v2[1] - v1[1] * v2[0] > 0 ? 'right' : 'left';
+  out.side = sideOf(lm);
   out.measures = m;
   out.reliable = m.open && m.straight > 0.95; // 손가락을 굽혔으면 길이 비율을 믿기 어렵다
   out.lm = lm.map(q => ({ x: q.x, y: q.y }));

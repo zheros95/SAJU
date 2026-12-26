@@ -2,7 +2,7 @@
 import { frontalize, measureFace, NORMS, scoreOf } from '../face_measure.mjs';
 import { interpretFace } from '../physiognomy.mjs';
 import { FEATURES, SURVEY_READ, FACE_QUESTIONS } from '../physiognomy_text.mjs';
-import { readPalmistry, classifyHand, measureHand, palmGuide, HAND_NORMS } from '../palmistry.mjs';
+import { readPalmistry, classifyHand, measureHand, palmGuide, HAND_NORMS, sideOf } from '../palmistry.mjs';
 import { PALM_QUESTIONS, RULES } from '../palmistry_text.mjs';
 let fails = 0;
 const ok = (cond, msg) => { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!cond) fails++; };
@@ -116,6 +116,12 @@ ok(PALM_QUESTIONS.filter(q => RULES[q.id]).every(q => q.options.filter(o => o.va
 const allPalmText = Object.values(RULES).flatMap(d => Object.values(d).filter(v => v && v.text).map(v => v.text)).join(' ');
 ok(!/수명이 짧|일찍 죽|이혼|사별|자녀 수|살인자/.test(allPalmText), '수명·이혼·자녀 수 예언 표현 없음');
 ok(/길이가 수명을 뜻하지 않습니다/.test(allPalmText) && /결혼 여부·횟수를 뜻하지는 않습니다/.test(allPalmText), '흔한 오해(생명선=수명, 결혼선=횟수) 정정 문구 유지');
+
+// 좌우: 오른손바닥을 보면 엄지·검지가 화면 오른쪽에 있다. 사진을 돌려도 판정이 같아야 한다.
+const rightPalm = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.5 })); rightPalm[0] = { x: 0.5, y: 0.9 }; rightPalm[5] = { x: 0.65, y: 0.5 }; rightPalm[17] = { x: 0.35, y: 0.55 };
+const turn = (lm, a) => lm.map(q => ({ x: 0.5 + (q.x - 0.5) * Math.cos(a) - (q.y - 0.5) * Math.sin(a), y: 0.5 + (q.x - 0.5) * Math.sin(a) + (q.y - 0.5) * Math.cos(a) }));
+ok([0, 1, 2, 3, 4, 5].every(a => sideOf(turn(rightPalm, a)) === 'right'), '오른손바닥 → 오른손(돌려 찍어도 같음)');
+ok([0, 1, 2, 3, 4, 5].every(a => sideOf(turn(rightPalm.map(q => ({ x: 1 - q.x, y: q.y })), a)) === 'left'), '왼손바닥 → 왼손(돌려 찍어도 같음)');
 
 console.log(fails ? `\n실패 ${fails}건` : '\n모두 통과');
 process.exit(fails ? 1 : 0);
