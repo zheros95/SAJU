@@ -19,7 +19,7 @@ function dominantElements(c) {
 function firstSent(s) {
   if (!s) return '';
   const t = String(s).trim();
-  const seg = t.split(/(?<=[.!?。…])\s/)[0];
+  const seg = (t.match(/^[\s\S]*?[.!?。…](?=\s|$)/) || [t])[0];
   return seg || t;
 }
 

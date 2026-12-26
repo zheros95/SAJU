@@ -154,7 +154,7 @@ export function buildJudgments(c) {
     const yongIsJae = c.yongsin && c.yongsin.primary && groupOfElemForDay(c.dayStem, c.yongsin.primary) === '재성';
     const gyeokIsJae = c.gyeokguk && TENGOD_GROUP[c.gyeokguk.baseGod] === '재성';
     if (yongIsJae || gyeokIsJae) {
-      j = J('jae_role', yongIsJae ? '재성이 용신이라 재물 활동이 곧 균형을 잡는 길' : `격국이 ${c.gyeokguk.name}이라 재물이 인생의 주제`, 6, yongIsJae ? 'yong' : 'gyeok');
+      j = J('jae_role', yongIsJae ? '재성이 용신이라 재물 활동이 곧 균형을 잡는 길' : `격국이 ${c.gyeokguk.name}이라 재물이 인생의 주제`, 6, yongIsJae ? (['none', 'weak'].includes(jae.level) ? 'yong_faint' : 'yong') : 'gyeok');
       if (yongIsJae) j.evidence.push(`용신 ${c.yongsin.primary} = 재성 (${c.yongsin.method})`);
       if (gyeokIsJae) j.evidence.push(`격국 ${c.gyeokguk.name} (월지 ${c.gyeokguk.monthBranch} 본기 ${c.gyeokguk.mainGod}${c.gyeokguk.transparent ? ', 투출' : ', 미투출'})`);
       if (gyeokIsJae && !atLeast(jae.level, 'mid')) j.counter.push('격의 글자가 드러나지 않아 격이 온전하지 않음');

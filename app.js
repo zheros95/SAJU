@@ -504,7 +504,7 @@ document.getElementById('saju-form').addEventListener('submit', async function (
   } catch (err) {
     if (!err.user) console.error(err);
     clearBusy();
-    alert(err.user || /^\d+년/.test(err.message || '') ? err.message : '분석 중 문제가 발생했습니다: ' + (err.message || err));
+    alert(err.user || /^(\d+년|존재하지 않는)/.test(err.message || '') ? err.message : '분석 중 문제가 발생했습니다: ' + (err.message || err));
   }
 });
 
@@ -773,6 +773,7 @@ function renderResults({ saju, face, palm, integration }) {
   const L = saju && { wealth: T.wealthLuck(saju), career: T.careerLuck(saju), love: T.loveLuck(saju), health: T.healthLuck(saju) };
   byId('result-head').innerHTML = saju ? renderHead(saju) : '';
   byId('overview').innerHTML = saju ? renderOverview(saju, L) : '';
+  byId('saju-disc').classList.toggle('hidden', !saju);
   byId('today-banner').innerHTML = saju ? renderToday(saju) : '';
 
   const html = {
@@ -969,8 +970,8 @@ function timeNotes(c) {
   const t = c.time, out = [];
   if (t) {
     if (t.edge === 'gap') out.push(`${hm(c.input)}은 그날 서머타임이 시작되며 시계가 1시간 건너뛴 때라 실제로는 없던 시각입니다. 출생 시각을 다시 확인해 주세요.`);
-    if (t.dst) out.push(`태어난 때는 서머타임 기간이라 시계에서 1시간을 빼고 계산했습니다(${hm(c.input)} → ${hm(t.std)}).${t.edge === 'twice' ? ' 이 시각은 서머타임이 끝나며 두 번 있었고, 먼저 온 쪽으로 봤습니다.' : ''}`);
-    if (t.midnight) out.push(`밤 11시 반에서 0시 반 무렵에 태어나면 날짜를 어느 쪽으로 볼지 풀이마다 다릅니다. 이 앱은 시계의 0시에 날짜를 바꿉니다. 다른 기준으로 보면 태어난 날의 글자가 ${t.altDay.join('')}입니다.`);
+    if (t.dst) out.push(`태어난 때는 서머타임 기간이라 시계에서 1시간을 빼고 계산했습니다(${hm(c.input)} → ${hm(t.std)}).${t.edge === 'twice' ? ' 이 시각은 서머타임이 끝나며 두 번 있었고, 먼저 온 쪽으로 봤습니다.' : ''}${t.std.day !== c.solar.day ? ` 그래서 태어난 날의 글자는 전날(${t.std.month}월 ${t.std.day}일) 것으로 봤습니다.` : ''}`);
+    if (t.midnight) out.push(`밤 11시 반에서 0시 반 무렵에 태어나면 날짜를 어느 쪽으로 볼지 풀이마다 다릅니다. 이 앱은 ${t.dst ? '서머타임을 뺀 ' : ''}시계의 0시에 날짜를 바꿉니다. 다른 기준으로 보면 태어난 날의 글자가 ${t.altDay.join('')}입니다.`);
     const near = Math.min(t.toNext, t.fromPrev);
     if (near <= 10) out.push(`태어난 시각이 ‘시’가 바뀌는 때와 ${near ? `약 ${near}분 차이입니다` : '거의 같습니다'}. 몇 분만 달라도 태어난 시의 글자가 바뀔 수 있습니다.`);
   }
@@ -1028,7 +1029,7 @@ function renderOverview(c, L) {
   return `<div class="card ov-card">
     <h2>한눈에 보기</h2>
     <p class="ov-who"><small>나는 어떤 사람</small><b>${o.who.image}</b> 같은 사람. ${o.who.text}</p>
-    <p class="ov-year"><small>올해 ${o.year.year}년 ${lvBadge(o.year.level)}</small>${o.year.lines[0]}</p>
+    <p class="ov-year"><small>올해 ${o.year.year}년 ${lvBadge(o.year.level)}</small>${o.year.lines[0]}</p>${o.year.preNote ? `<p class="mini-note">${o.year.preNote}</p>` : ''}
     <div class="ov-tiles">${o.tiles.map(t => `<button type="button" class="ov-tile" data-go="luck" data-target="luck-${t.key}">
       <span class="ov-tt">${t.title}${t.grade ? ` <span class="grade ${t.grade.cls}">${t.grade.label}</span>` : ''}</span><span class="ov-tl">${t.line}</span></button>`).join('')}</div>
     ${list('todo', '할 일', o.todo)}${list('caution', '조심할 일', o.caution)}
@@ -1161,7 +1162,7 @@ function renderTimeTab(c) {
   const now = T.thisYearOf(c), past = T.pastReading(c), fut = T.futureReading(c);
   const yearCard = y => { const r = T.yearReading(c, y);
     return `<div class="card no-easy"><div class="luck-head"><h2>${r.word} <span class="h2-sub">${y}년 ${r.ganzhi}·${r.animal}띠 해</span></h2>${lvBadge(r.level)}</div>
-      <div class="prose">${r.lines.map(l => `<p>${l}</p>`).join('')}</div></div>`; };
+      <div class="prose">${r.lines.map(l => `<p>${l}</p>`).join('')}</div>${r.preNote ? `<p class="mini-note">${r.preNote}</p>` : ''}</div>`; };
   const P = l => l.map(x => `<p>${x}</p>`).join('');
   const se = c.daeun.startExact;
   const gods = c.daeun.list.map(T.daeunLine).map(d => `<tr><th>${d.range}</th><td>${d.ganzhi} · ${d.gods} · ${d.stage}</td></tr>`).join('');
@@ -1197,4 +1198,4 @@ function seunTimeline(c) {
 }
 
 // 여기까지 모두 준비된 뒤에 누를 수 있게 한다(코드가 뜨기 전에 누르면 입력이 날아간다)
-Object.assign(document.getElementById('go-btn'), { disabled: false, textContent: '분석하기 ✨' });
+Object.assign(document.getElementById('go-btn'), { disabled: false, type: 'submit', onclick: null, textContent: '분석하기 ✨' });

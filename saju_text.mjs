@@ -313,7 +313,7 @@ export function healthLuck(c) {
 
   const spread = maxE[1] - minE[1];
   const distTxt = entries.map(([k, v]) => `${k} ${v.toFixed(1)}`).join(' · ');
-  if (spread <= 1.6) { s += 10; add('다섯 기운이 비교적 고르게 퍼져 있어 기본 체질이 안정된 편입니다.'); }
+  if (spread <= 1.6) { s += 10; add('다섯 기운이 한쪽으로 크게 치우치지 않아 기본 체질이 안정된 편입니다.'); }
   else { s -= 8; add('다섯 기운이 한쪽으로 몰려 있어, 많은 쪽과 적은 쪽을 함께 챙기는 것이 좋습니다.', { why: '힘이 센지 약한지와는 다른 기준입니다. 건강은 다섯 기운이 얼마나 고르게 퍼졌는지로 봅니다.' }); }
   ev.push(`<b>오행 분포</b><div class="jmeta"><div><span class="jm-k">근거</span> 최대와 최소의 차 ${spread.toFixed(1)} (${distTxt}) — 지장간까지 넣은 가중치라 글자 개수와 다릅니다</div></div>`);
 
@@ -349,18 +349,20 @@ export function pastReading(c) {
 
 // ───────────────────────── 올해·내년 ─────────────────────────
 const daeunAt = (c, ms) => c.daeun.list.find(d => ms >= d.startMs && ms < d.endMs);
-export const thisYearOf = c => c.curSajuYear || c.today.getFullYear(); // 사주의 해는 입춘에 바뀐다
+export const thisYearOf = c => c.today.getFullYear(); // 화면의 '올해'는 달력의 해. 사주의 해는 입춘에 바뀌므로 그 전이면 안내를 붙인다
 export function yearReading(c, y = thisYearOf(c)) {
   const s = c.seun.find(x => x.year === y) || c.seun[0];
-  const now = y === thisYearOf(c), word = now ? '올해' : '내년';
+  const isThis = y === thisYearOf(c), word = isThis ? '올해' : '내년';
+  const now = y === c.curSajuYear; // 입춘 전의 '올해'는 아직 시작되지 않은 해라 그해 한가운데의 10년 운으로 본다
+  const preNote = isThis && !now ? `${y}년의 기운은 입춘(2월 4일 무렵)부터 들어옵니다. 그 전까지는 ${c.curSajuYear}년의 기운이 이어집니다.` : '';
   // 올해는 지금의 10년 운, 내년은 그해 한가운데(7월 1일)의 10년 운으로 본다
   const big = now ? c.daeun.list[c.daeun.currentIdx] : daeunAt(c, Date.UTC(y, 6, 1));
   const turn = c.daeun.list.find(d => d.startYM.startsWith(`${y}.`));
-  const age = now ? c.curAge : Math.max(0, y - c.solar.year);
+  const age = isThis ? c.curAge : Math.max(0, y - c.solar.year);
   const lines = [yearMix(big && big.fortune, s.fortune, word)];
   lines.push(`들어오는 기운은 ${twoGods(s.stemGod, s.branchGod)}입니다. ${godTheme(s.stemGod, { gender: c.gender, age, span: 'year' })}`);
-  if (turn) lines.push(`${y}년 ${parseInt(turn.startYM.slice(5), 10)}월 무렵에는 10년 운도 바뀝니다${c.input && c.input.hourUnknown ? '(태어난 시간을 몰라 두 달쯤 차이가 날 수 있습니다)' : ''}.`);
-  return { year: y, word, seun: s, big, level: s.fortune.level, levelEasy: LEVEL_EASY[s.fortune.level], animal: BRANCH_ANIMAL[s.branch], ganzhi: gz(s.stem, s.branch), age, lines };
+  if (turn) lines.push(`${y}년 ${parseInt(turn.startYM.slice(5), 10)}월 무렵에는 10년 운도 ${turn.startMs < c.today ? '바뀌었습니다' : '바뀝니다'}${c.input && c.input.hourUnknown ? '(태어난 시간을 몰라 두 달쯤 차이가 날 수 있습니다)' : ''}.`);
+  return { year: y, word, seun: s, big, level: s.fortune.level, levelEasy: LEVEL_EASY[s.fortune.level], animal: BRANCH_ANIMAL[s.branch], ganzhi: gz(s.stem, s.branch), age, lines, preNote };
 }
 
 // ───────────────────────── 앞으로 10년 ─────────────────────────
@@ -371,7 +373,8 @@ export function futureReading(c) {
   const lv = f => `<b>${LEVEL_EASY[f.level]}</b>`;
   if (cur) lines.push(`<b>지금의 10년(${cur.age}~${cur.endAge}세)</b>은 ${lv(cur.fortune)} 단계입니다. ${godTheme(cur.stemGod, { gender: c.gender, age: c.curAge, span: 'decade' })}`);
   if (next) lines.push(`<b>다음 10년(${next.age}~${next.endAge}세)</b>은 ${lv(next.fortune)} 단계입니다. ${next.startYM.replace('.', '년 ').replace(/ 0?(\d+)$/, ' $1월')} 무렵에 바뀝니다. ${godTheme(next.stemGod, { gender: c.gender, age: next.age, span: 'decade' })}`);
-  const good = c.seun.filter(s => s.fortune.score >= 1).map(s => s.year), bad = c.seun.filter(s => s.fortune.score <= -1).map(s => s.year);
+  const years = c.seun.filter(s => s.year >= thisYearOf(c));
+  const good = years.filter(s => s.fortune.score >= 1).map(s => s.year), bad = years.filter(s => s.fortune.score <= -1).map(s => s.year);
   if (good.length) lines.push(`<b>${yearSpan(good)}</b>은 도움이 되는 기운이 들어오는 해입니다. 중요한 일을 추진하기 좋습니다.`);
   if (bad.length) lines.push(`<b>${yearSpan(bad)}</b>은 크게 벌이기보다 지키며 가는 편이 좋습니다.`);
   return { current: cur, next, lines, stageNote: cur ? `지금 10년의 십이운성은 ‘${cur.stage}’(${STAGE_INFO[cur.stage]})입니다. 좋고 나쁨이 아니라 내 기세의 단계를 나타냅니다.` : '' };
@@ -402,7 +405,7 @@ function tileLine(r) {
   const ids = FIRST[r.key] || [];
   if (r.key === 'health') { const h = r.items.find(i => i.organ) || r.items[0]; return h.text; }
   const pick = r.items.find(i => ids.includes(i.id) && i.cls === 'ok') || r.items.find(i => ids.includes(i.id)) || r.items[0];
-  return pick ? pick.text.split(/(?<=[.!?])\s/)[0] : '';
+  return pick ? (pick.text.match(/^.*?[.!?](?=\s|$)/) || [pick.text])[0] : ''; // 뒤돌아보기(?<=)는 iOS 16.4 전 사파리에서 앱 전체를 멈추게 한다
 }
 export function overview(c, L) {
   const se = STEM_EASY[c.dayStem], band = bandOf(c.curAge), ys = c.yongsin;
@@ -483,14 +486,14 @@ export function compatibilityReading(A, B) {
   const g = grade(cp.score);
   const lines = [];
 
+  const minor = A.curAge < 19 || B.curAge < 19, romance = !minor && A.gender !== B.gender;
   let head = `두 분의 궁합은 <b>${cp.score}점 (${g.label})</b>입니다. `;
-  if (cp.score >= 78) head += '서로의 본바탕과 마음 자리가 잘 어우러지는 좋은 인연입니다. 자연스럽게 끌립니다.';
+  if (cp.score >= 78) head += '서로의 본바탕과 마음 자리가 잘 어우러지는 좋은 인연입니다. ' + (minor ? '함께 있으면 편안합니다.' : '자연스럽게 끌립니다.');
   else if (cp.score >= 64) head += '무난하고 발전 가능성이 큰 관계입니다. 작은 차이를 맞춰가면 더 깊어집니다.';
-  else if (cp.score >= 48) head += '서로 노력으로 맞춰가는 관계입니다. 다름을 인정하면 좋은 짝이 됩니다.';
+  else if (cp.score >= 48) head += '서로 노력으로 맞춰가는 관계입니다. 다름을 인정하면 좋은 사이가 됩니다.';
   else head += '서로 다른 점이 많은 편이라, 이해와 배려의 노력이 많이 필요한 관계입니다.';
   lines.push(head);
 
-  const minor = A.curAge < 19 || B.curAge < 19, romance = !minor && A.gender !== B.gender;
   const grpMeaning = g2 => ({ 비겁: '친구나 동료처럼 편한 사이', 식상: '내가 돌보고 챙기게 되는 상대', 재성: '내가 아끼고 이끌고 싶은 상대', 관성: '나를 이끌어 주고 기대게 하는 상대', 인성: '배움과 보살핌을 주는 윗사람 같은 상대' }[TENGOD_GROUP[g2]]);
   // 동성이거나 한쪽이 미성년이면 이성·부부 문장을 쓰지 않는다
   const spouseLine = !romance ? '' : cp.sipseong.spouseMatch ? '한쪽이 이끌고 한쪽이 기대는 사이입니다. 전통 풀이에서는 부부 인연이 깊은 조합으로도 봅니다.' : cp.sipseong.spouseDesc;
@@ -498,7 +501,7 @@ export function compatibilityReading(A, B) {
   const hourMissing = [A, B].map((x, i) => (x.input && x.input.hourUnknown ? ['나', '상대방'][i] : null)).filter(Boolean);
 
   const sections = [
-    { title: '본바탕 궁합', icon: 'fa-user-group', score: cp.stem.score, head: cp.stem.rel, body: cp.stem.desc },
+    { title: '본바탕 궁합', icon: 'fa-user-group', score: cp.stem.score, head: cp.stem.rel, body: (minor && STEM_MINOR[cp.stem.rel]) || cp.stem.desc },
     { title: '마음 자리 궁합', icon: 'fa-heart', score: cp.branch.score, head: cp.branch.rel, body: heart },
     {
       title: '서로 채워주는 기운', icon: 'fa-puzzle-piece', score: cp.complement.score,
@@ -516,11 +519,15 @@ export function compatibilityReading(A, B) {
   return { score: cp.score, grade: g, lines, sections, note, cp };
 }
 
+const STEM_MINOR = {
+  '천간합 — 깊은 인연': '두 사람의 본바탕이 서로 잘 어우러지는 천간합입니다. 궁합에서 가장 좋게 보는 조합으로, 마음이 잘 통하는 사이입니다.',
+  '상대가 나를 누르는 편': '함께 있으면 약간의 긴장이 흐를 수 있습니다. 적당하면 좋은 자극이 되지만, 과하면 눌리는 느낌을 받을 수 있습니다.',
+};
 const HEART_MINOR = {
   '마음 자리가 딱 맞음': '마음 자리가 서로 잘 맞습니다. 함께 있으면 편안합니다.',
   '마음 자리가 부딪힘': '마음 자리가 서로 부딪힙니다. 서로의 공간을 존중하는 노력이 필요합니다.',
   '생활 코드가 같음': '생활 습관과 취향이 잘 맞습니다.',
-  무난함: '크게 끌리거나 부딪히는 모양은 아닙니다. 무난하고 담담한 관계로 봅니다.',
+  무난함: '특별히 어울리거나 부딪히는 모양은 아닙니다. 무난하고 담담한 관계로 봅니다.',
 };
 // 다섯 기운의 개수 차이가 작으면 비슷한 구성
 const similar = (A, B) => Object.keys(A.elementCount).reduce((n, k) => n + Math.abs(A.elementCount[k] - B.elementCount[k]), 0) < 6;
@@ -529,6 +536,6 @@ function complementText(cp, same) {
   const parts = [];
   if (cp.complement.bFillsA.length) parts.push(`상대에게는 나에게 없는 <b>${words(cp.complement.bFillsA)}</b>의 기운이 있습니다.`);
   if (cp.complement.aFillsB.length) parts.push(`나에게는 상대에게 없는 <b>${words(cp.complement.aFillsB)}</b>의 기운이 있습니다.`);
-  if (parts.length) return parts.join(' ') + ' 서로 없는 것을 채워 주는 조합입니다.';
+  if (parts.length) return parts.join(' ') + (parts.length > 1 ? ' 서로 없는 것을 채워 주는 조합입니다.' : ' 한쪽이 다른 쪽을 채워 주는 조합입니다.');
   return same ? '두 사람의 기운 구성이 비슷합니다. 채워 주기보다는 공감대와 비슷한 생활 리듬이 강점입니다.' : '서로 없는 기운을 채워 주는 조합은 아닙니다. 다른 점을 알아 두면 도움이 됩니다.';
 }

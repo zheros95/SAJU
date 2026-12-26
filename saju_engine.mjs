@@ -551,7 +551,7 @@ export function compatibility(A, B) {
   let stemRel, stemScore, stemDesc;
   if (STEM_HAP[A.dayStem] === B.dayStem) {
     stemRel = '천간합 — 깊은 인연'; stemScore = 93;
-    stemDesc = '두 사람의 일간이 서로 끌어당겨 하나로 묶이는 천간합을 이룹니다. 궁합에서 가장 길하게 보는 조합으로, 자석처럼 끌리고 서로의 부족함을 채워 주는 인연입니다.';
+    stemDesc = '두 사람의 일간이 서로 끌어당겨 하나로 묶이는 천간합을 이룹니다. 궁합에서 가장 길하게 보는 조합으로, 자석처럼 끌리는 인연입니다.';
   } else if (ae === be) {
     stemRel = '비슷한 기질'; stemScore = 72;
     stemDesc = '두 사람의 타고난 기운이 같아 가치관과 성향이 비슷합니다. 친구처럼 편하지만, 닮은 만큼 고집이 부딪힐 수 있습니다.';

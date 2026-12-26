@@ -191,7 +191,7 @@
       <div class="tab-panel hidden" id="tab-susang" role="tabpanel" aria-labelledby="tb-susang"></div>
       <div class="tab-panel hidden" id="tab-integration" role="tabpanel" aria-labelledby="tb-integration"></div>
 
-      <p class="disclaimer">전통 명리 이론을 간단한 규칙으로 옮긴 <b>참고용 풀이</b>입니다. 사주는 과학적으로 증명된 학문이 아니며, 특수한 사주(종격 등)는 따로 판단하지 않습니다. 중요한 결정은 이 결과만 보고 하지 마세요.</p>
+      <p class="disclaimer" id="saju-disc">전통 명리 이론을 간단한 규칙으로 옮긴 <b>참고용 풀이</b>입니다. 사주는 과학적으로 증명된 학문이 아니며, 특수한 사주(종격 등)는 따로 판단하지 않습니다. 중요한 결정은 이 결과만 보고 하지 마세요.</p>
       <div class="result-btns">
         <button type="button" class="submit-btn outline-btn" id="save-btn"><i class="fas fa-file-pdf"></i> PDF로 저장</button>
         <button type="button" class="submit-btn outline-btn" id="reset-btn">다시 입력하기 ↺</button>
@@ -211,6 +211,10 @@
 
   </main>
 
+  <script>
+    // 앱 코드가 끝내 뜨지 않으면(옛 브라우저·끊긴 연결) 버튼이 잠긴 채 멈춰 있지 않게 알린다
+    setTimeout(function () { var b = document.getElementById('go-btn'); if (b.disabled && b.textContent.indexOf('준비') === 0) { b.textContent = '눌러서 다시 불러오기'; b.type = 'button'; b.disabled = false; b.onclick = function () { location.reload(); }; } }, 15000);
+  </script>
   <script type="module" src="app.js?v=33"></script>
   <script>
     // 로컬 개발(localhost)에선 서비스워커를 등록하지 않아 캐시 꼬임을 방지

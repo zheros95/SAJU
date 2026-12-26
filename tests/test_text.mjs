@@ -46,7 +46,17 @@ ok(!lost.size, `반대 근거가 모두 쉬운 말로 옮겨짐${lost.size ? ' �
 console.log(`   문장 ${n.toLocaleString()}개, 판단 유형 ${seen.size}가지`);
 // 궁합: 동성·미성년이면 부부 문장 없음
 const mk = (year, gender) => { const p = { year, month: 5, day: 5, hour: 9, minute: 0, isLunar: false, isLeap: false, gender, hourUnknown: false }; const c = buildChart(p); c.input = p; return c; };
-let cp = 0; for (let y = 1950; y < 2006; y += 5) for (const [a, b] of [[mk(y, 'male'), mk(y + 3, 'male')], [mk(NOW - 10, 'male'), mk(y, 'female')]]) { const r = T.compatibilityReading(a, b); if (/부부|이성|배우자/.test(r.sections.map(s => s.body).join(' ').replace(/배우자 자리/g, ''))) cp++; }
+let cp = 0; for (let y = 1950; y < 2006; y++) for (const [a, b] of [[mk(y, 'male'), mk(y + 3, 'male')], [mk(NOW - 10, 'male'), mk(y, 'female')]]) { const r = T.compatibilityReading(a, b); const kid = a.curAge < 19 || b.curAge < 19; if ((kid ? /부부|이성|배우자|끌리|끌립|짝이/ : /부부|이성|배우자/).test([...r.lines, ...r.sections.map(s => s.body)].join(' ').replace(/배우자 자리/g, ''))) cp++; }
 ok(!cp, '동성·미성년 궁합에 이성·부부 문장 없음');
+// 입춘 전 1월: 화면의 '올해'는 달력의 해, 안내가 붙는다
+const RealDate = Date; const at = iso => { globalThis.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [iso])); } static now() { return new RealDate(iso).getTime(); } }; };
+at('2027-01-10T12:00:00+09:00'); let jan = T.yearReading(mk(1980, 'male')), jan2 = T.yearReading(mk(1980, 'male'), 2028);
+ok(jan.year === 2027 && jan.word === '올해' && /입춘/.test(jan.preNote) && /2026년의 기운/.test(jan.preNote) && jan2.word === '내년' && !jan2.preNote, '1월 10일 → 올해 2027년 + 입춘 안내');
+at('2027-03-10T12:00:00+09:00'); jan = T.yearReading(mk(1980, 'male'));
+ok(jan.year === 2027 && !jan.preNote, '3월 10일 → 올해 2027년, 안내 없음');
+globalThis.Date = RealDate;
+// 없거나 약한 재물의 기운을 두고 서로 반대되는 말이 한 카드에 나오지 않는다
+let clash = 0; for (let i = 0; i < 6000; i++) { const p = { year: 1940 + rnd(65), month: 1 + rnd(12), day: 1 + rnd(28), hour: rnd(24), minute: 0, isLunar: false, isLeap: false, gender: 'male', hourUnknown: false }; const c = buildChart(p); c.input = p; const t = T.wealthLuck(c).items.map(i => i.text).join(' '); if (/직접 좇기보다|단정하지/.test(t) && /균형을 잡아 주는 길/.test(t)) clash++; }
+ok(!clash, '돈 카드 안에서 어긋나는 문장 없음');
 console.log(fails ? `\n${fails}건 실패` : '\n모두 통과');
 process.exit(fails ? 1 : 0);
