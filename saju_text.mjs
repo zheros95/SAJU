@@ -3,10 +3,10 @@
 // 종합 / 재물·직업·연애·건강운 / 과거·올해·향후10년 / 오늘 / 합충형 / 궁합.
 // 기본 화면은 쉬운 문장(plain.mjs)만 쓰고, 용어와 근거는 접어 둔 칸에 싣는다.
 
-import { STEM_KO, BRANCH_KO, BRANCH_ANIMAL, ELEM_HANJA, STEM_ELEM, BRANCH_ELEM, KE, TENGOD_GROUP, compatibility, godGroupOfElement } from './saju_engine.mjs?v=15';
-import { buildJudgments, scoreOf } from './judgments.mjs?v=2';
+import { STEM_KO, BRANCH_KO, BRANCH_ANIMAL, ELEM_HANJA, STEM_ELEM, BRANCH_ELEM, KE, TENGOD_GROUP, compatibility, godGroupOfElement, fortuneOfElement } from './saju_engine.mjs?v=16';
+import { buildJudgments, scoreOf } from './judgments.mjs?v=3';
 import { dayMasterDescriptions } from './saju_descriptions.mjs?v=11';
-import { bandOf, LEVEL_EASY, STEM_EASY, STRENGTH_EASY, ELEM_WORD, ELEM_LIFE, YEAR_TODO, plainOf, yearMix, themeText, dayTip } from './plain.mjs?v=1';
+import { bandOf, LEVEL_EASY, STEM_EASY, STRENGTH_EASY, ELEM_WORD, ELEM_LIFE, YEAR_TODO, plainOf, yearMix, themeText, dayTip } from './plain.mjs?v=2';
 
 // 십성(10가지 기운)을 한 단어 쉬운 말로
 const GOD_EASY = {
@@ -400,16 +400,21 @@ export function todayReading(c) {
 
 // ───────────────────────── 첫 화면(한눈에) ─────────────────────────
 // 다른 탭에서 이미 나온 결론만 옮긴다. L: { wealth, career, love, health }
-const FIRST = { wealth: ['jae_force', 'siksang_saengjae', 'strong_holds_jae', 'jae_role', 'jae_kind', 'daeun_jae'], career: ['gwan_in', 'sik_force', 'gwan_force', 'jae_career', 'no_gwan_jae'], love: ['spouse_force'] };
+const FIRST = { wealth: ['jae_force', 'siksang_saengjae', 'strong_holds_jae', 'jae_role', 'jae_kind', 'daeun_jae', 'daeun_holds_jae'], career: ['gwan_in', 'sik_force', 'gwan_force', 'jae_career', 'no_gwan_jae'], love: ['spouse_force'] };
 function tileLine(r) {
   const ids = FIRST[r.key] || [];
   if (r.key === 'health') { const h = r.items.find(i => i.organ) || r.items[0]; return h.text; }
-  const pick = r.items.find(i => ids.includes(i.id) && i.cls === 'ok') || r.items.find(i => ids.includes(i.id)) || r.items[0];
+  // 힘이 약한 사주의 돈은 '크게 움직이는 돈' 같은 성향보다 감당할 수 있는지를 먼저 말한다
+  const weak = r.key === 'wealth' && (r.judgments || []).some(j => j.id === 'jae_force' && /_weak$/.test(j.v))
+    && ['daeun_holds_jae', 'jae_da_sin_yak', 'jae_force'].map(id => r.items.find(i => i.id === id)).find(Boolean);
+  const pick = weak || r.items.find(i => ids.includes(i.id) && i.cls === 'ok') || r.items.find(i => ids.includes(i.id)) || r.items[0];
   return pick ? (pick.text.match(/^.*?[.!?](?=\s|$)/) || [pick.text])[0] : ''; // 뒤돌아보기(?<=)는 iOS 16.4 전 사파리에서 앱 전체를 멈추게 한다
 }
 export function overview(c, L) {
   const se = STEM_EASY[c.dayStem], band = bandOf(c.curAge), ys = c.yongsin;
-  const yr = yearReading(c), Y = YEAR_TODO[yr.level];
+  const yr = yearReading(c);
+  // 10년 흐름이 조심스러우면 좋은 해라도 한 단계 낮춰 권한다
+  const Y = YEAR_TODO[(yr.big && yr.big.fortune.score <= -1 && { 대길: '길', 길: '평' }[yr.level]) || yr.level];
   const todo = [Y.todo, `${ELEM_WORD[ys.primary]}의 기운 가까이하기: ${ELEM_LIFE[ys.primary]}`];
   const caution = [];
   if (Y.caution) caution.push(band === 'kid' && Y.kidCaution ? Y.kidCaution : Y.caution);
@@ -488,7 +493,7 @@ export function compatibilityReading(A, B) {
 
   const minor = A.curAge < 19 || B.curAge < 19, romance = !minor && A.gender !== B.gender;
   let head = `두 분의 궁합은 <b>${cp.score}점 (${g.label})</b>입니다. `;
-  if (cp.score >= 78) head += '서로의 본바탕과 마음 자리가 잘 어우러지는 좋은 인연입니다. ' + (minor ? '함께 있으면 편안합니다.' : '자연스럽게 끌립니다.');
+  if (cp.score >= 78) head += (Math.min(cp.stem.score, cp.branch.score) >= 72 ? '서로의 본바탕과 마음 자리가 잘 어우러지는 좋은 인연입니다. ' : '서로 잘 맞는 점이 많은 좋은 인연입니다. ') + (minor ? '함께 있으면 편안합니다.' : '자연스럽게 끌립니다.');
   else if (cp.score >= 64) head += '무난하고 발전 가능성이 큰 관계입니다. 작은 차이를 맞춰가면 더 깊어집니다.';
   else if (cp.score >= 48) head += '서로 노력으로 맞춰가는 관계입니다. 다름을 인정하면 좋은 사이가 됩니다.';
   else head += '서로 다른 점이 많은 편이라, 이해와 배려의 노력이 많이 필요한 관계입니다.';
@@ -505,8 +510,8 @@ export function compatibilityReading(A, B) {
     { title: '마음 자리 궁합', icon: 'fa-heart', score: cp.branch.score, head: cp.branch.rel, body: heart },
     {
       title: '서로 채워주는 기운', icon: 'fa-puzzle-piece', score: cp.complement.score,
-      head: cp.complement.count ? `${cp.complement.count}가지 기운을 채워 줌` : similar(A, B) ? '비슷한 구성' : '채워 주는 기운은 없음',
-      body: complementText(cp, similar(A, B)),
+      head: cp.complement.count ? `${cp.complement.count}가지 기운을 채워 줌` : cp.complement.bFillsA.length + cp.complement.aFillsB.length ? '없는 기운은 있지만 도움은 작음' : similar(A, B) ? '비슷한 구성' : '채워 주는 기운은 없음',
+      body: complementText(cp, similar(A, B), A.yongsin, B.yongsin),
     },
     {
       title: '서로에게 어떤 존재인가', icon: 'fa-arrows-left-right', score: null,
@@ -527,15 +532,23 @@ const HEART_MINOR = {
   '마음 자리가 딱 맞음': '마음 자리가 서로 잘 맞습니다. 함께 있으면 편안합니다.',
   '마음 자리가 부딪힘': '마음 자리가 서로 부딪힙니다. 서로의 공간을 존중하는 노력이 필요합니다.',
   '생활 코드가 같음': '생활 습관과 취향이 잘 맞습니다.',
+  '마음 자리가 잘 통함': '마음 자리가 같은 방향으로 어울립니다. 생각이 잘 통하는 편입니다.',
+  '마음 자리가 예민함': '마음 자리가 서로 예민하게 만납니다. 가까울수록 말과 예의를 챙기면 좋습니다.',
   무난함: '특별히 어울리거나 부딪히는 모양은 아닙니다. 무난하고 담담한 관계로 봅니다.',
 };
 // 다섯 기운의 개수 차이가 작으면 비슷한 구성
 const similar = (A, B) => Object.keys(A.elementCount).reduce((n, k) => n + Math.abs(A.elementCount[k] - B.elementCount[k]), 0) < 6;
 const words = els => els.map(e => ELEM_WORD[e]).join('·');
-function complementText(cp, same) {
+function complementText(cp, same, ya, yb) {
+  const heavy = (els, ys) => els.filter(e => fortuneOfElement(e, ys) < 0), helps = (els, ys) => els.some(e => fortuneOfElement(e, ys) > 0);
+  const ha = heavy(cp.complement.bFillsA, ya), hb = heavy(cp.complement.aFillsB, yb), both = helps(cp.complement.bFillsA, ya) && helps(cp.complement.aFillsB, yb);
   const parts = [];
   if (cp.complement.bFillsA.length) parts.push(`상대에게는 나에게 없는 <b>${words(cp.complement.bFillsA)}</b>의 기운이 있습니다.`);
   if (cp.complement.aFillsB.length) parts.push(`나에게는 상대에게 없는 <b>${words(cp.complement.aFillsB)}</b>의 기운이 있습니다.`);
-  if (parts.length) return parts.join(' ') + (parts.length > 1 ? ' 서로 없는 것을 채워 주는 조합입니다.' : ' 한쪽이 다른 쪽을 채워 주는 조합입니다.');
+  if (parts.length) {
+    const burden = [ha.length && `<b>${words(ha)}</b>의 기운은 나에게`, hb.length && `<b>${words(hb)}</b>의 기운은 상대에게`].filter(Boolean);
+    const tail = !cp.complement.count ? '' : both ? ' 서로 없는 것을 채워 주는 조합입니다.' : ' 한쪽이 다른 쪽을 채워 주는 조합입니다.';
+    return parts.join(' ') + tail + (burden.length ? ` 다만 ${burden.join(', ')} 많으면 부담이 되는 쪽이라, 채워 준다고 보지는 않습니다.` : cp.complement.count ? '' : ' 없는 기운이지만 꼭 필요한 쪽은 아니라, 점수에는 넣지 않았습니다.');
+  }
   return same ? '두 사람의 기운 구성이 비슷합니다. 채워 주기보다는 공감대와 비슷한 생활 리듬이 강점입니다.' : '서로 없는 기운을 채워 주는 조합은 아닙니다. 다른 점을 알아 두면 도움이 됩니다.';
 }

@@ -1,6 +1,6 @@
-import { buildChart, leapMonthStart } from './saju_engine.mjs?v=15';
-import * as T from './saju_text.mjs?v=16';
-import { LEVEL_EASY, ELEM_WORD } from './plain.mjs?v=1';
+import { buildChart, leapMonthStart } from './saju_engine.mjs?v=16';
+import * as T from './saju_text.mjs?v=17';
+import { LEVEL_EASY, ELEM_WORD } from './plain.mjs?v=2';
 import { dayMasterDescriptions } from './saju_descriptions.mjs?v=11';
 import { PALM_QUESTIONS, readPalmistry, detectHandType, palmGuide } from './palmistry.mjs?v=10';
 import { FACE_QUESTIONS, FACE_PRIMER, YUNYEON } from './physiognomy_text.mjs?v=1';

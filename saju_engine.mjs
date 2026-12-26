@@ -191,7 +191,7 @@ export function yongsin(pillars) {
   }
 
   const strong = st.level === '신강' || st.level === '극신강';
-  let primary, helper, reason, method = '억부';
+  let primary, helper, reason, method = '억부', cause = null; // cause: 힘이 한쪽으로 쏠린 원인 오행
   if (st.level === '중화') {
     // 균형 사주 — 억부 처방 대신 조후·보완 위주
     const weakest = ELEM_LIST.reduce((a, b) => (st.dist[a] <= st.dist[b] ? a : b));
@@ -202,6 +202,7 @@ export function yongsin(pillars) {
   } else if (strong) {
     // 무엇 때문에 신강인가: 인성과다 vs 비겁과다
     const bijeop = st.dist[dayElem], inseong = st.dist[inElem];
+    cause = inseong >= bijeop ? inElem : dayElem;
     if (inseong >= bijeop) {
       primary = wealthElem; helper = outElem;          // 인성과다 → 재성으로 인성 극, 식상이 재성을 생
       reason = '나를 도와주는 기운이 넘쳐서 힘이 센 편이니, 그 힘을 재물·활동으로 풀어내는 것이 좋습니다';
@@ -214,12 +215,15 @@ export function yongsin(pillars) {
     const out = st.dist[outElem], we = st.dist[wealthElem], off = st.dist[officerElem];
     const maxDrain = Math.max(out, we, off);
     if (off === maxDrain && off > 0) {
+      cause = officerElem;
       primary = inElem; helper = dayElem;               // 관살과다 → 인성(살인상생)
       reason = '책임·압박의 기운이 강해 힘이 부치는 편이니, 배움과 윗사람의 도움으로 나를 받쳐주는 것이 좋습니다';
     } else if (we === maxDrain && we > 0) {
+      cause = wealthElem;
       primary = dayElem; helper = inElem;               // 재다신약 → 비겁
       reason = '돈 들어올 자리는 많은데 감당할 힘이 부족한 편이니, 나와 같은 기운(자립심·협력자)으로 힘을 키우는 것이 좋습니다';
     } else {
+      cause = outElem;
       primary = inElem; helper = dayElem;               // 식상과다 → 인성
       reason = '재능을 쏟아내느라 기운이 새는 편이니, 배움과 휴식으로 채우고 나를 받쳐주는 것이 좋습니다';
     }
@@ -228,7 +232,11 @@ export function yongsin(pillars) {
   // 조후가 시급한데 용신 체계에 없으면 희신으로 끌어올림
   if (johuUrgent && johu && johu !== primary && johu !== helper) helper = johu;
 
-  return { primary, helper, johu, johuUrgent, reason, method, strong, level: st.level, detail: st };
+  // 살인상생: 원국 인성이 천간에 있고 뿌리도 있으면 관성의 압박을 받아 나에게 돌려준다
+  const inRooted = ['year', 'month', 'hour'].some(k => STEM_ELEM[pillars[k][0]] === inElem)
+    && Object.values(pillars).some(p => p && p[1] && HIDDEN_STEMS[p[1]].some(([hs]) => STEM_ELEM[hs] === inElem));
+
+  return { primary, helper, johu, johuUrgent, reason, method, cause, inRooted, strong, level: st.level, detail: st };
 }
 
 // ───────────────────────── 격국(자평진전 간이 취격) ─────────────────────────
@@ -328,8 +336,19 @@ export function computeSeun(pillars, fromYear, count = 10) {
 }
 
 // ───────────────────────── 운(運) 길흉 판정 ─────────────────────────
+// 힘이 약한 사주 — 나를 돕는 인성·비겁은 늘 도움, 힘을 빼는 식상·재성·관성은 도움이 될 수 없다
+function fortuneWhenWeak(elem, ys) {
+  const { dayElem, inElem } = ys.detail;
+  if (elem === ys.primary) return 2;
+  if (elem === dayElem || elem === inElem) return 1.5;
+  if (elem === ys.helper) return 0;             // 계절 보완으로는 필요하지만 힘은 빠진다 → 상쇄
+  if (KE[elem] === ys.primary) return -2;       // 용신을 극함
+  const f = elem === ys.cause ? -1.3 : -1;      // 순수한 간지면 '주의' — 신강에서 넘치는 기운을 더할 때와 같은 무게
+  return KE[elem] === dayElem && ys.inRooted ? f + 0.75 : f;
+}
 // 오행 하나가 용신 체계에서 길한지
 export function fortuneOfElement(elem, ys) {
+  if (ys.detail && (ys.level === '신약' || ys.level === '극신약')) return fortuneWhenWeak(elem, ys);
   if (elem === ys.primary) return 2;          // 용신
   if (elem === ys.helper) return 1.5;         // 희신
   if (SHENG[elem] === ys.primary) return 1;   // 용신을 생함
@@ -359,7 +378,7 @@ export function elemRole(elem, ys) {
   if (elem === ys.primary) return '용신';
   if (elem === ys.helper) return '희신';
   if (KE[elem] === ys.primary) return '기신';   // 용신을 극함
-  if (KE[elem] === ys.helper) return '구신';    // 희신을 극함
+  if (KE[elem] === ys.helper && fortuneOfElement(elem, ys) < 0) return '구신'; // 희신을 극함
   return '';
 }
 // 간지(천간+지지)의 종합 길흉
@@ -556,16 +575,16 @@ export function compatibility(A, B) {
     stemRel = '비슷한 기질'; stemScore = 72;
     stemDesc = '두 사람의 타고난 기운이 같아 가치관과 성향이 비슷합니다. 친구처럼 편하지만, 닮은 만큼 고집이 부딪힐 수 있습니다.';
   } else if (SHENG[be] === ae) {
-    stemRel = '상대가 나를 북돋아 줌'; stemScore = 86;
+    stemRel = '상대가 나를 북돋아 줌'; stemScore = 83;
     stemDesc = '상대의 기운이 나를 북돋아 줍니다. 상대에게 받고 기대게 되는, 편안하고 보살핌받는 인연입니다.';
   } else if (SHENG[ae] === be) {
-    stemRel = '내가 상대를 북돋아 줌'; stemScore = 80;
+    stemRel = '내가 상대를 북돋아 줌'; stemScore = 83;
     stemDesc = '내 기운이 상대를 살려 줍니다. 내가 베풀고 이끄는 사이로, 헌신적이지만 한쪽으로만 기울지 않게 균형이 필요합니다.';
   } else if (KE[be] === ae) {
-    stemRel = '상대가 나를 누르는 편'; stemScore = 56;
+    stemRel = '상대가 나를 누르는 편'; stemScore = 57;
     stemDesc = '상대에게 끌리면서도 약간의 긴장이 흐릅니다. 적당하면 좋은 자극이 되지만, 과하면 눌리는 느낌을 받을 수 있습니다.';
   } else {
-    stemRel = '내가 상대를 이끄는 편'; stemScore = 58;
+    stemRel = '내가 상대를 이끄는 편'; stemScore = 57;
     stemDesc = '내가 주도하는 사이입니다. 상대를 이끌되, 배려가 없으면 상대가 답답해할 수 있습니다.';
   }
 
@@ -585,9 +604,15 @@ export function compatibility(A, B) {
   } else if (aB === bB) {
     branchRel = '생활 코드가 같음'; branchScore = 72;
     branchDesc = '배우자 자리가 같아 생활 습관·취향이 잘 맞습니다.';
+  } else if (SAMHAP3.some(g => g.slice(0, 3).includes(aB) && g.slice(0, 3).includes(bB) && (aB === g[4] || bB === g[4]))) {
+    branchRel = '마음 자리가 잘 통함'; branchScore = 78;
+    branchDesc = '배우자 자리가 같은 방향으로 어울립니다(반합). 생각과 생활의 방향이 잘 통하는 편입니다.';
+  } else if ((aB === '子' && bB === '卯') || (aB === '卯' && bB === '子')) {
+    branchRel = '마음 자리가 예민함'; branchScore = 54;
+    branchDesc = '배우자 자리가 서로 예민하게 만나는 모양입니다(형). 가까울수록 말과 예의를 챙기면 좋습니다.';
   } else {
     branchRel = '무난함'; branchScore = 64;
-    branchDesc = '배우자 자리끼리 육합이나 충은 없습니다. 무난하고 담담한 관계로 봅니다.';
+    branchDesc = '배우자 자리끼리 뚜렷한 합이나 충은 없습니다. 무난하고 담담한 관계로 봅니다.';
   }
 
   // 3) 오행 보완 (서로의 부족을 채워주는가)
@@ -595,8 +620,10 @@ export function compatibility(A, B) {
   const bZero = ELEM_LIST.filter(e => B.elementCount[e] === 0);
   const bFillsA = aZero.filter(e => B.elementCount[e] >= 2);
   const aFillsB = bZero.filter(e => A.elementCount[e] >= 2);
-  const complementCount = bFillsA.length + aFillsB.length;
-  const complementScore = Math.min(95, 58 + complementCount * 14);
+  // 없는 기운이라도 받는 사람에게 도움이 되는 기운일 때만 채워 주는 것으로 친다
+  const fills = [...bFillsA.map(e => fortuneOfElement(e, A.yongsin)), ...aFillsB.map(e => fortuneOfElement(e, B.yongsin))];
+  const complementCount = fills.filter(f => f > 0).length, burdenCount = fills.filter(f => f < 0).length;
+  const complementScore = Math.max(20, Math.min(95, 48 + complementCount * 18 - burdenCount * 10));
 
   // 4) 십성(서로에게 어떤 존재인가)
   const aToB = tenGodOfStem(A.dayStem, B.dayStem); // 나(A) 기준 상대(B)
@@ -613,13 +640,14 @@ export function compatibility(A, B) {
     spouseDesc = '한쪽에게 상대가 자연스러운 이성으로 작용해, 이성으로서의 끌림이 있는 인연입니다.';
   }
 
-  const score = Math.round(stemScore * 0.32 + branchScore * 0.4 + complementScore * 0.28 + (spouseMatch ? 4 : 0));
+  const adults = A.curAge >= 19 && B.curAge >= 19;
+  const score = Math.round(stemScore * 0.32 + branchScore * 0.4 + complementScore * 0.28 + (spouseMatch && adults ? 4 : 0));
 
   return {
     score: Math.max(20, Math.min(98, score)),
     stem: { rel: stemRel, score: stemScore, desc: stemDesc },
     branch: { rel: branchRel, score: branchScore, desc: branchDesc },
-    complement: { count: complementCount, bFillsA, aFillsB, score: complementScore },
+    complement: { count: complementCount, burden: burdenCount, bFillsA, aFillsB, score: complementScore },
     sipseong: { aToB, bToA, spouseMatch, spouseDesc },
   };
 }

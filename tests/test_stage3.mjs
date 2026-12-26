@@ -26,10 +26,10 @@ ok(sj && sj.status === '성립', `식상·재성 인접 + 중화 + 인성 중 �
 c = mk({ year: ['戊', '辰'], month: ['丙', '寅'], day: ['甲', '子'], hour: ['乙', '亥'] });
 J = buildJudgments(c); sj = J.wealth.find(j => j.id === 'siksang_saengjae');
 ok(sj && sj.status === '조건부' && sj.counter.some(x => x.includes('인성이 강해 식상을 누름')), `인성 강 → ${sj && sj.status} (인성이 식상을 누름)`);
-// (b) 같은 글자인데 일간 신약 → 조건부, 반대 근거에 재다신약 언급
+// (b) 같은 글자인데 일간 신약 → 불성립(중화 이상일 때만 적용하는 풀이)
 c = mk({ year: ['戊', '辰'], month: ['丙', '寅'], day: ['甲', '子'], hour: ['乙', '亥'] }, { strength: { level: '신약', ratio: 0.35 } });
 J = buildJudgments(c); sj = J.wealth.find(j => j.id === 'siksang_saengjae');
-ok(sj && sj.status === '조건부' && sj.counter.some(x => x.includes('감당')), `같은 글자, 일간 신약 → ${sj && sj.status} (${sj && sj.counter[0]})`);
+ok(sj && sj.status === '불성립' && sj.counter.some(x => x.includes('감당')), `같은 글자, 일간 신약 → ${sj && sj.status} (${sj && sj.counter[0]})`);
 // (c) 식상(연간 丙)과 재성(시간 戊)이 떨어짐 → 조건부, 연결 약함
 c = mk({ year: ['丙', '子'], month: ['壬', '亥'], day: ['甲', '寅'], hour: ['戊', '辰'] });
 J = buildJudgments(c); sj = J.wealth.find(j => j.id === 'siksang_saengjae');

@@ -3,10 +3,11 @@
 // 기록 하나 = { id, claim, status, evidence[], counter[], conditions[], hold[], delta }
 //   status: 성립 | 조건부 | 보류 | 불성립
 //   delta : 점수 반영값 — 성립이면 전액, 조건부면 절반, 보류·불성립이면 0
+//   감점(delta<0)에는 걱정을 덜어 주는 근거만 counter에 넣는다. 더 나쁜 사정을 넣으면 감점이 절반으로 줄어든다.
 // '있다'와 '작용한다'를 구분한다: 십성이 있어도 투간·통근·월령·위치(연결)·일간 지지력·방해 관계를 본 뒤에만 성립으로 둔다.
 // 기준: 자평 계열의 통상적 원칙(투간·통근·인접 연결·억부)을 간이 적용. 합화 성립, 형충에 의한 손상은 아직 미반영(한계에 표기).
 
-import { STEM_ELEM, BRANCH_MAIN, HIDDEN_STEMS, TENGOD_GROUP, tenGodOfStem, tenGodOfBranch } from './saju_engine.mjs?v=15';
+import { STEM_ELEM, BRANCH_MAIN, HIDDEN_STEMS, TENGOD_GROUP, tenGodOfStem, tenGodOfBranch } from './saju_engine.mjs?v=16';
 
 const POS = ['year', 'month', 'day', 'hour'];
 const POS_KO = { year: '연', month: '월', day: '일', hour: '시' };
@@ -100,10 +101,11 @@ export function buildJudgments(c) {
     const jae = f.재성, sik = f.식상, bi = f.비겁, in_ = f.인성, gwan = f.관성;
     // 1) 재성 세력
     let j;
-    if (jae.level === 'strong') { j = J('jae_force', '재물의 기운(재성)이 힘 있게 자리해, 돈을 벌고 굴리는 감각이 뚜렷한 편', 14, 'strong'); j.evidence.push(jae.desc); }
-    else if (jae.level === 'mid') { j = J('jae_force', '재성이 드러나 있으나 뿌리가 약해, 재물 감각은 있되 꾸준함은 운의 뒷받침이 필요', 6, 'mid'); j.evidence.push(jae.desc); j.conditions.push('재성이 통근하거나 재성 운이 들어올 때 뚜렷해짐'); }
+    if (jae.level === 'strong') { j = J('jae_force', '재물의 기운(재성)이 힘 있게 자리해, 돈을 벌고 굴리는 감각이 뚜렷한 편', 14, weakDay ? 'strong_weak' : 'strong'); j.evidence.push(jae.desc); }
+    else if (jae.level === 'mid') { j = J('jae_force', '재성이 드러나 있으나 뿌리가 약해, 재물 감각은 있되 꾸준함은 운의 뒷받침이 필요', 6, weakDay ? 'mid_weak' : 'mid'); j.evidence.push(jae.desc); j.conditions.push(weakDay ? '비겁·인성 운이 올 때 재를 감당하게 됨' : '재성이 통근하거나 재성 운이 들어올 때 뚜렷해짐'); }
     else if (jae.level === 'weak') { j = J('jae_force', '재성이 지장간에만 있어 겉으로 드러나지 않음 — 재물 감각을 단정하지 않음', 0, 'weak'); j.status = '보류'; j.evidence.push(jae.desc); j.conditions.push('재성이 운에서 투출될 때 판단 가능'); }
     else { j = J('jae_force', '재성이 없어 돈을 직접 좇기보다 명예·전문성으로 가치를 쌓는 경로가 어울림', -6, 'none'); j.evidence.push(jae.desc); }
+    if (weakDay && atLeast(jae.level, 'mid')) j.counter.push(`일간이 ${lv}이라 재를 감당할 힘이 부족`);
     push('wealth', j);
 
     // 2) 식상생재 — 있음 ≠ 작용함
@@ -111,16 +113,16 @@ export function buildJudgments(c) {
       j = J('siksang_saengjae', '재능·활동(식상)이 수입(재성)으로 이어지는 흐름(식상생재)', 12);
       j.evidence.push('식상 ' + sik.desc, '재성 ' + jae.desc);
       if (!atLeast(sik.level, 'mid') || !atLeast(jae.level, 'mid')) { j.status = '불성립'; j.counter.push('식상 또는 재성이 지장간에만 있어 생(生)이 겉으로 작용하지 않음'); }
+      else if (weakDay) { j.status = '불성립'; j.counter.push(`일간이 ${lv}이라 벌어들인 재를 감당할 힘이 부족`); }
       else {
         if (!connected(sik, jae)) j.counter.push('식상과 재성이 떨어진 기둥에 있어 연결이 약함(인접 기둥이어야 생이 통함)');
-        if (weakDay) j.counter.push(`일간이 ${lv}이라 벌어들인 재를 감당할 힘이 부족(재다신약 쪽으로 기움)`);
         if (in_.level === 'strong') j.counter.push('인성이 강해 식상을 누름 — 재능의 발현이 눌릴 수 있음');
         j.conditions.push('식상·재성이 인접하고 일간이 중화 이상일 때만 "재능이 곧 수입" 풀이를 적용');
       }
       push('wealth', j);
     }
-    // 3) 재다신약
-    if (jae.level === 'strong' && weakDay) {
+    // 3) 재다신약 — 신약의 원인이 재성일 때만(용신을 정한 이유와 같은 말을 하도록)
+    if (jae.level === 'strong' && weakDay && c.yongsin.cause && groupOfElemForDay(c.dayStem, c.yongsin.cause) === '재성') {
       j = J('jae_da_sin_yak', '돈 들어올 자리는 많은데 감당할 내 힘이 부족한 구조(재다신약)', -12);
       j.evidence.push(`일간 ${lv}(비겁+인성 ${Math.round(st.ratio * 100)}%)`, jae.desc);
       if (in_.level === 'strong' || bi.level === 'strong') j.counter.push('인성·비겁이 뿌리를 두고 있어 힘을 보태면 완화됨');
@@ -163,10 +165,17 @@ export function buildJudgments(c) {
     // 8) 현재 대운
     const cur = c.daeun.list[c.daeun.currentIdx];
     if (cur && (TENGOD_GROUP[cur.stemGod] === '재성' || TENGOD_GROUP[cur.branchGod] === '재성')) {
-      j = J('daeun_jae', `지금의 큰 운(${cur.stem}${cur.branch})에 재물의 기운이 들어와 돈 관련 활동이 활발한 시기`, 8);
+      const v = daeunTone(cur), name = `지금의 큰 운(${cur.stem}${cur.branch})`;
+      j = J('daeun_jae', { good: `${name}에 재물의 기운이 들어와 돈 관련 활동이 활발한 시기`, flat: `${name}에 재물의 기운이 들어오지만 득과 실이 비슷한 시기`, bad: `${name}에 재물의 기운이 들어오지만 나에게 부담이 되어, 돈이 오가도 남기기 어려운 시기` }[v], { good: 8, flat: 0, bad: -6 }[v], v);
       j.evidence.push(`대운 ${cur.stem}(${cur.stemGod}) ${cur.branch}(${cur.branchGod}), ${cur.age}~${cur.endAge}세`);
-      if (weakDay) j.counter.push('일간이 약해 들어온 재를 감당하기 어려울 수 있음 — 재는 늘어도 지출·부담도 같이 늘 수 있음');
+      if (cur.fortune) j.evidence.push(`대운 등급 ${cur.fortune.level}`);
+      if (weakDay && v === 'good') j.counter.push('일간이 약해 들어온 재를 감당하기 어려울 수 있음 — 재는 늘어도 지출·부담도 같이 늘 수 있음');
       j.conditions.push('원국의 재성과 같은 자리를 건드리는지(합·충)는 반영하지 않음');
+      push('wealth', j);
+    } else if (cur && weakDay && atLeast(jae.level, 'mid') && daeunTone(cur) === 'good') {
+      // 신약이면 나를 돕는 운이 올 때 재를 감당한다(3번의 조건이 지금 채워진 경우)
+      j = J('daeun_holds_jae', `지금의 큰 운(${cur.stem}${cur.branch})이 내 힘을 보태 주어, 들어온 재물을 지키기 좋은 시기`, 12);
+      j.evidence.push(`대운 ${cur.stem}(${cur.stemGod}) ${cur.branch}(${cur.branchGod}), 대운 등급 ${cur.fortune.level}`);
       push('wealth', j);
     }
   }
@@ -253,6 +262,7 @@ export function buildJudgments(c) {
       j = J('love_jaengjae', '나와 같은 기운이 강해 이성을 두고 경쟁이 생기기 쉬움(비겁쟁재)', -6);
       j.evidence.push('비겁 ' + f.비겁.desc, '재성 ' + f.재성.desc);
       if (f.관성.level === 'strong') j.counter.push('관성이 비겁을 제어해 완화');
+      if (f.식상.level === 'strong') j.counter.push('식상이 강해 비겁의 힘을 풀어 줌');
       push('love', j);
     }
     if (!male && f.식상.level === 'strong' && atLeast(f.관성.level, 'weak')) {
@@ -265,14 +275,17 @@ export function buildJudgments(c) {
     }
     const cur = c.daeun.list[c.daeun.currentIdx];
     if (cur && (TENGOD_GROUP[cur.stemGod] === spouseGrp || TENGOD_GROUP[cur.branchGod] === spouseGrp)) {
-      j = J('daeun_love', `지금의 큰 운(${cur.stem}${cur.branch})에 이성의 기운이 들어와 인연·관계 변화가 활발한 시기`, 8);
-      j.evidence.push(`대운 ${cur.stem}(${cur.stemGod}) ${cur.branch}(${cur.branchGod})`);
+      j = J('daeun_love', `지금의 큰 운(${cur.stem}${cur.branch})에 이성의 기운이 들어와 인연·관계 변화가 활발한 시기`, daeunTone(cur) === 'good' ? 8 : 0, daeunTone(cur));
+      j.evidence.push(`대운 ${cur.stem}(${cur.stemGod}) ${cur.branch}(${cur.branchGod})${cur.fortune ? `, 대운 등급 ${cur.fortune.level}` : ''}`);
       push('love', j);
     }
   }
 
   return { force: f, ...out };
 }
+
+// 대운 등급 → 도움이 되는 때 / 보통 / 부담이 되는 때
+const daeunTone = d => (!d.fortune ? 'flat' : d.fortune.score >= 1 ? 'good' : d.fortune.score <= -1 ? 'bad' : 'flat');
 
 // 일간 기준 오행 → 그룹 (엔진의 godGroupOfElement와 동일 논리, 순환 import 회피용)
 function groupOfElemForDay(dayStem, elem) {
