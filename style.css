@@ -680,3 +680,6 @@ body.capture-mode .fold > summary::after { content: ''; }
 body.capture-mode summary { display: block !important; list-style: none; }
 body.capture-mode .card { margin-bottom: 1rem; }
 .cmp-list .badge { padding: .1rem .6rem; line-height: 1.5; vertical-align: .08em; }
+.luck-head { gap: .5rem; }
+.luck-head > :last-child:not(h2) { flex-shrink: 0; }
+.submit-btn:disabled { opacity: .55; cursor: default; box-shadow: none; }

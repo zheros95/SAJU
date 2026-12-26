@@ -1195,3 +1195,6 @@ function seunTimeline(c) {
   const y0 = T.thisYearOf(c);
   return tlWrap(c.seun.map(x => tlCell(`${x.year}년`, x, x.year === y0 ? 'current' : '')).join(''), '해마다의 흐름');
 }
+
+// 여기까지 모두 준비된 뒤에 누를 수 있게 한다(코드가 뜨기 전에 누르면 입력이 날아간다)
+Object.assign(document.getElementById('go-btn'), { disabled: false, textContent: '분석하기 ✨' });

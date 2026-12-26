@@ -91,6 +91,9 @@ function familyOf(god, male, kid) {
 const wa = (s) => s + jo(s, '과', '와');
 const eunneun = (s) => s + jo(s, '은', '는');
 const iga = (s) => s + jo(s, '이', '가');
+// 이어지는 해는 묶는다: 2026·2027·2032·2033·2034 → 2026~2027년, 2032~2034년
+const yearSpan = (ys) => ys.reduce((g, y) => { const l = g[g.length - 1]; if (l && y === l[1] + 1) l[1] = y; else g.push([y, y]); return g; }, [])
+  .map(([a, b]) => (a === b ? `${a}년` : `${a}~${b}년`)).join(', ');
 const kidOf = (c) => c.curAge < 19;
 const forKid = (c, t) => (kidOf(c) ? t.replace(/·(투자|동업)/g, '') : t); // 어린이·청소년에게는 투자·동업을 권하지 않는다
 // 두 십성이 같으면 한 번만 적는다
@@ -369,8 +372,8 @@ export function futureReading(c) {
   if (cur) lines.push(`<b>지금의 10년(${cur.age}~${cur.endAge}세)</b>은 ${lv(cur.fortune)} 단계입니다. ${godTheme(cur.stemGod, { gender: c.gender, age: c.curAge, span: 'decade' })}`);
   if (next) lines.push(`<b>다음 10년(${next.age}~${next.endAge}세)</b>은 ${lv(next.fortune)} 단계입니다. ${next.startYM.replace('.', '년 ').replace(/ 0?(\d+)$/, ' $1월')} 무렵에 바뀝니다. ${godTheme(next.stemGod, { gender: c.gender, age: next.age, span: 'decade' })}`);
   const good = c.seun.filter(s => s.fortune.score >= 1).map(s => s.year), bad = c.seun.filter(s => s.fortune.score <= -1).map(s => s.year);
-  if (good.length) lines.push(`<b>${good.join('·')}년</b>은 도움이 되는 기운이 들어오는 해입니다. 중요한 일을 추진하기 좋습니다.`);
-  if (bad.length) lines.push(`<b>${bad.join('·')}년</b>은 크게 벌이기보다 지키며 가는 편이 좋습니다.`);
+  if (good.length) lines.push(`<b>${yearSpan(good)}</b>은 도움이 되는 기운이 들어오는 해입니다. 중요한 일을 추진하기 좋습니다.`);
+  if (bad.length) lines.push(`<b>${yearSpan(bad)}</b>은 크게 벌이기보다 지키며 가는 편이 좋습니다.`);
   return { current: cur, next, lines, stageNote: cur ? `지금 10년의 십이운성은 ‘${cur.stage}’(${STAGE_INFO[cur.stage]})입니다. 좋고 나쁨이 아니라 내 기세의 단계를 나타냅니다.` : '' };
 }
 
