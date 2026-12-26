@@ -1,7 +1,7 @@
 // 화면 문구 검증 — 무작위 명식 3,000건의 모든 쉬운 문장을 만들어 빈 값·조사 오류·나이에 안 맞는 말을 찾는다
 import { buildChart } from '../saju_engine.mjs';
 import * as T from '../saju_text.mjs';
-import { plainOf, COUNTER_EASY } from '../plain.mjs';
+import { plainOf, COUNTER_EASY, bandOf } from '../plain.mjs';
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
 let seed = 7; const rnd = n => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
@@ -11,6 +11,7 @@ const KID = /연애|결혼|배우자|이성 인연|투자|동업|이직|창업|�
 const JARGON = /식상|재성|관성|인성|비겁|신강|신약|용신|격국|투간|통근|월령|도식|상관견관/;
 const batchim = ch => (ch.charCodeAt(0) - 0xac00) % 28;
 let n = 0; const seen = new Set(), lost = new Set();
+const month = c => { const r = T.monthReading(c); return [r.preNote, ...r.lines, ...r.items.filter(m => m.band === bandOf(c.curAge)).flatMap(m => [m.word, m.span, ...m.lines])]; };
 const flat = c => {
   const L = { wealth: T.wealthLuck(c), career: T.careerLuck(c), love: T.loveLuck(c), health: T.healthLuck(c) }, o = T.overview(c, L), y = T.thisYearOf(c);
   Object.values(L).forEach(r => { if (!r.items.length) hit('빈 카드', r.title);
@@ -19,7 +20,7 @@ const flat = c => {
       if (['성립', '조건부'].includes(j.status) && !['gyeok', 'spouse_palace', 'top_god'].includes(j.id) && !plainOf(j, 'adult')) hit('쉬운 문장 없음', j.id + '/' + j.status + '/' + j.v); }); });
   const items = Object.values(L).flatMap(r => r.items.flatMap(i => [i.text, i.why, i.when, i.caution, ...i.notes]).concat(r.note));
   return {
-    now: [o.who.text, ...o.year.lines, ...o.tiles.map(t => t.line), ...o.todo, ...o.caution, o.hourNote, ...items, ...(y + 1 - c.solar.year < 19 || c.curAge >= 19 ? T.yearReading(c, y + 1).lines : []), T.todayReading(c).tip, ...T.todayReading(c).lines],
+    now: [o.who.text, ...o.year.lines, ...o.tiles.map(t => t.line), ...o.todo, ...o.caution, o.hourNote, ...items, ...(y + 1 - c.solar.year < 19 || c.curAge >= 19 ? T.yearReading(c, y + 1).lines : []), T.todayReading(c).tip, ...T.todayReading(c).lines, ...month(c)],
     basic: [...T.easyProfile(c).flatMap(r => [r.t, r.note]), ...T.futureReading(c).lines, ...T.pastReading(c).lines],
     deep: [...T.relationsReading(c).lines, ...T.relationsReading(c).items.map(i => i.desc), ...T.pillarReadings(c).flatMap(p => [p.life, ...p.lines]), ...T.comprehensiveSummary(c)],
   };

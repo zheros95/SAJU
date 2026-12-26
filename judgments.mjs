@@ -7,7 +7,7 @@
 // '있다'와 '작용한다'를 구분한다: 십성이 있어도 투간·통근·월령·위치(연결)·일간 지지력·방해 관계를 본 뒤에만 성립으로 둔다.
 // 기준: 자평 계열의 통상적 원칙(투간·통근·인접 연결·억부)을 간이 적용. 합화 성립, 형충에 의한 손상은 아직 미반영(한계에 표기).
 
-import { STEM_ELEM, BRANCH_MAIN, HIDDEN_STEMS, TENGOD_GROUP, tenGodOfStem, tenGodOfBranch } from './saju_engine.mjs?v=16';
+import { STEM_ELEM, BRANCH_MAIN, HIDDEN_STEMS, TENGOD_GROUP, tenGodOfStem, tenGodOfBranch } from './saju_engine.mjs?v=17';
 
 const POS = ['year', 'month', 'day', 'hour'];
 const POS_KO = { year: '연', month: '월', day: '일', hour: '시' };

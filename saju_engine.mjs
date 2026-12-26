@@ -4,7 +4,7 @@
 // 참조: 옵시디언 wiki/사주 (음양오행·간지, 십성·십이운성, 용신·격국, 신살)
 
 import { calculateSaju, lunarToSolar } from './manseryeok.mjs';
-import { sajuYearMonth, daysToNearestTerm } from './solar_terms.mjs';
+import { sajuYearMonth, daysToNearestTerm, termUTC, TERMS } from './solar_terms.mjs';
 
 // ───────────────────────── 기본 상수 ─────────────────────────
 export const STEMS = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
@@ -332,6 +332,38 @@ export function computeSeun(pillars, fromYear, count = 10) {
       stage: twelveStage(dayStem, branch),
     });
   }
+  return out;
+}
+
+// ───────────────────────── 월운(달마다) ─────────────────────────
+// 달은 1일이 아니라 절입 시각에 바뀐다. refDate가 속한 달부터 count개.
+// month·calYear는 그 달이 시작하는 양력 달, sajuYear는 그 달이 속한 사주의 해(1월에 시작하는 丑월은 전해)
+export function computeWolun(pillars, ys, refDate, count = 13) {
+  const dayStem = pillars.day[0], now = refDate.getTime();
+  const at = n => termUTC(Math.floor(n / 12), n % 12); // n = 양력 연도 × 12 + 절 번호(소한=0)
+  let n = (refDate.getUTCFullYear() + 1) * 12;
+  while (at(n) > now) n--;
+  return Array.from({ length: count }, (_, i) => {
+    const k = (n + i) % 12, calYear = Math.floor((n + i) / 12), sajuYear = k === 0 ? calYear - 1 : calYear;
+    const bi = TERMS[k].branchIdx;
+    const stem = STEMS[((STEMS.indexOf(yearPillar(sajuYear).stem) % 5) * 2 + 2 + (bi - 2 + 12) % 12) % 10], branch = BRANCHES[bi];
+    return {
+      sajuYear, calYear, month: k + 1, term: TERMS[k].name, startMs: at(n + i), endMs: at(n + i + 1), current: i === 0,
+      stem, branch,
+      stemGod: tenGodOfStem(dayStem, stem),
+      branchGod: tenGodOfBranch(dayStem, branch),
+      stage: twelveStage(dayStem, branch),
+      fortune: rateGanzhi(stem, branch, ys),
+      meets: meetsOf(branch, pillars),
+    };
+  });
+}
+// 들어오는 지지가 내 일지·월지·연지와 부딪히거나 어울리는지
+function meetsOf(branch, pillars) {
+  const out = [], [d, m, y] = ['day', 'month', 'year'].map(k => pillars[k][1]);
+  if (isChung(branch, d)) out.push('일지충'); else if (YUKHAP[branch + d]) out.push('일지합');
+  if (isChung(branch, m)) out.push('월지충');
+  if (isChung(branch, y)) out.push('연지충');
   return out;
 }
 
@@ -830,7 +862,7 @@ export function buildChart({ year, month, day, hour, minute, isLunar, isLeap, ge
   const today = new Date();
   const curAge = ageAt(solar, today);
   // 세운은 1월 1일이 아니라 입춘에 바뀜 — 오늘이 속한 '사주년' 기준으로 시작
-  const curSajuYear = sajuYearMonth(today.getFullYear(), today.getMonth() + 1, today.getDate(), today.getHours(), today.getMinutes()).sajuYear;
+  const wolun = computeWolun(calcPillars, ys, today), curSajuYear = wolun[0].sajuYear;
   const seun = computeSeun(pillars, curSajuYear, 11);
 
   // 대운·세운에 길흉 등급 부여
@@ -861,7 +893,7 @@ export function buildChart({ year, month, day, hour, minute, isLunar, isLeap, ge
     elementDist: elementDistribution(calcPillars),
     godCount, groupCount,
     strength: st, yongsin: ys, gyeokguk: gg, sinsal,
-    daeun, seun, curAge, curSajuYear, gender,
+    daeun, seun, wolun, curAge, curSajuYear, gender,
     relations, todayLuck, termWarning, termDayWarning,
     hourSensitivity: hourSens,
     today,

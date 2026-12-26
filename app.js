@@ -1,13 +1,13 @@
-import { buildChart, leapMonthStart } from './saju_engine.mjs?v=16';
-import * as T from './saju_text.mjs?v=17';
-import { LEVEL_EASY, ELEM_WORD } from './plain.mjs?v=2';
+import { buildChart, leapMonthStart } from './saju_engine.mjs?v=17';
+import * as T from './saju_text.mjs?v=18';
+import { LEVEL_EASY, ELEM_WORD } from './plain.mjs?v=3';
 import { dayMasterDescriptions } from './saju_descriptions.mjs?v=11';
 import { PALM_QUESTIONS, readPalmistry, detectHandType, palmGuide } from './palmistry.mjs?v=10';
 import { FACE_QUESTIONS, FACE_PRIMER, YUNYEON } from './physiognomy_text.mjs?v=1';
 import { PALM_PRIMER } from './palmistry_text.mjs?v=1';
 import { isMobileDevice, normalizeImage, openCameraModal } from './camera.mjs?v=1';
 import { readIntegration } from './integration.mjs?v=7';
-import { annotate, termList } from './glossary.mjs?v=4';
+import { annotate, termList } from './glossary.mjs?v=5';
 
 // ───────── 오행 색상 ─────────
 const ELEM_COLOR = { 목: '#5cc46a', 화: '#f0584b', 토: '#e0a93a', 금: '#e8ebef', 수: '#4aa3f0' };
@@ -541,7 +541,7 @@ function pageBreaks(root) {
     .map(el => Math.round(el.getBoundingClientRect().top - top0 - 6)))]
     .filter(y => y > 0 && y < total).sort((x, y) => x - y);
   const major = tops('header, .card, .tab-panel > *, #couple-result > *');               // 카드 경계
-  const minor = tops('.card p, .card li, .card tr, .card h3, .card h4, .card .jmeta, .card .timeline, .card .prof > div, .card .pr-block, .card .rel-chip, .card .sinsal-chip, .card > div > div'); // 문단 경계
+  const minor = tops('.card p, .card li, .card tr, .card h3, .card h4, .card .jmeta, .card .timeline, .card .prof > div, .card .mo, .card .pr-block, .card .rel-chip, .card .sinsal-chip, .card > div > div'); // 문단 경계
   const pages = [];
   let start = 0;
   while (start < total - 4) {
@@ -1167,7 +1167,7 @@ function renderTimeTab(c) {
   const se = c.daeun.startExact;
   const gods = c.daeun.list.map(T.daeunLine).map(d => `<tr><th>${d.range}</th><td>${d.ganzhi} · ${d.gods} · ${d.stage}</td></tr>`).join('');
   const years = c.seun.map(T.seunLine).map(d => `<tr><th>${d.year}년</th><td>${d.ganzhi} · ${d.gods}</td></tr>`).join('');
-  return yearCard(now) + yearCard(now + 1) + `<div class="card no-easy">
+  return yearCard(now) + yearCard(now + 1) + monthCard(c) + `<div class="card no-easy">
     <h2>앞으로의 흐름</h2>
     <div class="prose">${P(fut.lines)}</div>
     <h3 class="sub">10년마다 바뀌는 큰 흐름</h3>
@@ -1181,6 +1181,27 @@ function renderTimeTab(c) {
       <table class="kv-table">${gods}</table><table class="kv-table yr">${years}</table>
       ${termList(gods + years, ['대운', '세운', '십이운성'])}</details>
   </div>` + `<div class="card no-easy"><h2>지나온 흐름</h2><div class="prose">${P(past.lines)}</div></div>`;
+}
+
+function monthCard(c) {
+  const r = T.monthReading(c), P = l => l.map(x => `<p>${x}</p>`).join('');
+  let y = r.cur.calYear;
+  const rows = r.next.map(m => {
+    const yr = m.calYear !== y ? `<h3 class="sub">${y = m.calYear}년</h3>` : '';
+    return `${yr}<details class="mo"><summary><b>${m.month}월</b><span class="mo-w">${m.word}</span>${lvBadge(m.level)}</summary>
+      <div class="mo-b">${P(m.lines)}<p class="mo-d">${m.span}</p></div></details>`;
+  }).join('');
+  const table = r.items.map(m => `<tr><th>${m.calYear}년 ${m.month}월</th><td>${m.ganzhi} · ${m.stemGod}·${m.branchGod} · ${m.stage}${m.meets.length ? ' · ' + m.meets.join('·') : ''}<br><small>${m.term} ${T.termTime(m.startMs)}부터</small></td></tr>`).join('');
+  return `<div class="card no-easy" id="month-card"><h2>달마다의 흐름 <span class="h2-sub">월운</span></h2>
+    <div class="mo-now"><div class="luck-head"><h3>지금 <span class="h2-sub">${r.cur.month}월의 기운 · ${r.cur.span}</span></h3>${lvBadge(r.cur.level)}</div>
+      <div class="prose">${P(r.cur.lines)}</div>${r.preNote ? `<p class="mini-note">${r.preNote}</p>` : ''}</div>
+    <h3 class="sub">앞으로 열두 달</h3>
+    <div class="prose">${P(r.lines)}</div>
+    <p class="mo-hint">달을 누르면 풀이가 나옵니다.</p>
+    <div class="mo-list">${rows}</div>
+    <p class="mini-note">달은 1일이 아니라 매달 4~8일 무렵(절기)에 바뀝니다. 달의 흐름은 10년과 한 해의 흐름보다 작게 봅니다. 등급은 다섯 기운만 보고 매겼고, 내 사주 글자와 부딪히는지는 글로만 적었습니다.</p>
+    <details class="why"><summary>전문가용 근거</summary><table class="kv-table mo-t">${table}</table>${termList(table, ['월운', '절입', '십이운성'])}</details>
+  </div>`;
 }
 
 const tlCell = (top, x, cls) => `<div class="tl-cell f-${x.fortune.level} ${cls}">

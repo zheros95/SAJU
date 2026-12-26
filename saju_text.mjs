@@ -3,10 +3,10 @@
 // 종합 / 재물·직업·연애·건강운 / 과거·올해·향후10년 / 오늘 / 합충형 / 궁합.
 // 기본 화면은 쉬운 문장(plain.mjs)만 쓰고, 용어와 근거는 접어 둔 칸에 싣는다.
 
-import { STEM_KO, BRANCH_KO, BRANCH_ANIMAL, ELEM_HANJA, STEM_ELEM, BRANCH_ELEM, KE, TENGOD_GROUP, compatibility, godGroupOfElement, fortuneOfElement } from './saju_engine.mjs?v=16';
-import { buildJudgments, scoreOf } from './judgments.mjs?v=3';
+import { STEM_KO, BRANCH_KO, BRANCH_ANIMAL, ELEM_HANJA, STEM_ELEM, BRANCH_ELEM, KE, TENGOD_GROUP, compatibility, godGroupOfElement, fortuneOfElement, ageAt } from './saju_engine.mjs?v=17';
+import { buildJudgments, scoreOf } from './judgments.mjs?v=4';
 import { dayMasterDescriptions } from './saju_descriptions.mjs?v=11';
-import { bandOf, LEVEL_EASY, STEM_EASY, STRENGTH_EASY, ELEM_WORD, ELEM_LIFE, YEAR_TODO, plainOf, yearMix, themeText, dayTip } from './plain.mjs?v=2';
+import { bandOf, LEVEL_EASY, STEM_EASY, STRENGTH_EASY, ELEM_WORD, ELEM_LIFE, YEAR_TODO, plainOf, yearMix, themeText, dayTip, monthLead, monthTheme, monthWord, monthMeet } from './plain.mjs?v=3';
 
 // 십성(10가지 기운)을 한 단어 쉬운 말로
 const GOD_EASY = {
@@ -349,14 +349,15 @@ export function pastReading(c) {
 
 // ───────────────────────── 올해·내년 ─────────────────────────
 const daeunAt = (c, ms) => c.daeun.list.find(d => ms >= d.startMs && ms < d.endMs);
+// 올해는 지금의 10년 운, 다른 해는 그해 한가운데(7월 1일)의 10년 운으로 본다
+const bigOfYear = (c, y) => (y === c.curSajuYear && y === thisYearOf(c) ? c.daeun.list[c.daeun.currentIdx] : daeunAt(c, Date.UTC(y, 6, 1)));
 export const thisYearOf = c => c.today.getFullYear(); // 화면의 '올해'는 달력의 해. 사주의 해는 입춘에 바뀌므로 그 전이면 안내를 붙인다
 export function yearReading(c, y = thisYearOf(c)) {
   const s = c.seun.find(x => x.year === y) || c.seun[0];
   const isThis = y === thisYearOf(c), word = isThis ? '올해' : '내년';
   const now = y === c.curSajuYear; // 입춘 전의 '올해'는 아직 시작되지 않은 해라 그해 한가운데의 10년 운으로 본다
   const preNote = isThis && !now ? `${y}년의 기운은 입춘(2월 4일 무렵)부터 들어옵니다. 그 전까지는 ${c.curSajuYear}년의 기운이 이어집니다.` : '';
-  // 올해는 지금의 10년 운, 내년은 그해 한가운데(7월 1일)의 10년 운으로 본다
-  const big = now ? c.daeun.list[c.daeun.currentIdx] : daeunAt(c, Date.UTC(y, 6, 1));
+  const big = bigOfYear(c, y);
   const turn = c.daeun.list.find(d => d.startYM.startsWith(`${y}.`));
   const age = isThis ? c.curAge : Math.max(0, y - c.solar.year);
   const lines = [yearMix(big && big.fortune, s.fortune, word)];
@@ -374,10 +375,60 @@ export function futureReading(c) {
   if (cur) lines.push(`<b>지금의 10년(${cur.age}~${cur.endAge}세)</b>은 ${lv(cur.fortune)} 단계입니다. ${godTheme(cur.stemGod, { gender: c.gender, age: c.curAge, span: 'decade' })}`);
   if (next) lines.push(`<b>다음 10년(${next.age}~${next.endAge}세)</b>은 ${lv(next.fortune)} 단계입니다. ${next.startYM.replace('.', '년 ').replace(/ 0?(\d+)$/, ' $1월')} 무렵에 바뀝니다. ${godTheme(next.stemGod, { gender: c.gender, age: next.age, span: 'decade' })}`);
   const years = c.seun.filter(s => s.year >= thisYearOf(c));
-  const good = years.filter(s => s.fortune.score >= 1).map(s => s.year), bad = years.filter(s => s.fortune.score <= -1).map(s => s.year);
+  // 10년 흐름이 조심스러운 해는 좋아도 '추진하기 좋다'고 하지 않는다
+  const up = years.filter(s => s.fortune.score >= 1), held = up.filter(s => lowOf((bigOfYear(c, s.year) || {}).fortune)).map(s => s.year);
+  const good = up.map(s => s.year).filter(y => !held.includes(y)), bad = years.filter(s => s.fortune.score <= -1).map(s => s.year);
   if (good.length) lines.push(`<b>${yearSpan(good)}</b>은 도움이 되는 기운이 들어오는 해입니다. 중요한 일을 추진하기 좋습니다.`);
+  if (held.length) lines.push(`<b>${yearSpan(held)}</b>은 도움이 들어오지만, 10년 흐름이 조심스러운 때라 신중하게 움직이는 편이 좋습니다.`);
   if (bad.length) lines.push(`<b>${yearSpan(bad)}</b>은 크게 벌이기보다 지키며 가는 편이 좋습니다.`);
   return { current: cur, next, lines, stageNote: cur ? `지금 10년의 십이운성은 ‘${cur.stage}’(${STAGE_INFO[cur.stage]})입니다. 좋고 나쁨이 아니라 내 기세의 단계를 나타냅니다.` : '' };
+}
+
+// ───────────────────────── 달마다의 흐름 ─────────────────────────
+const kst = ms => { const t = new Date(ms + 9 * 3600000); return { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate(), h: t.getUTCHours(), mi: t.getUTCMinutes() }; };
+const mdOf = ms => { const p = kst(ms); return `${p.m}월 ${p.d}일`; };
+export const termTime = ms => { const p = kst(ms), z = n => String(n).padStart(2, '0'); return `${p.m}월 ${p.d}일 ${z(p.h)}:${z(p.mi)}`; };
+const lowOf = f => !!f && f.score <= -1;
+export function monthReading(c) {
+  const now = kst(c.today.getTime());
+  const items = c.wolun.map(m => {
+    const mid = (m.startMs + m.endMs) / 2, big = daeunAt(c, mid), yr = c.seun.find(s => s.year === m.sajuYear);
+    const ld = lowOf(big && big.fortune), ly = lowOf(yr && yr.fortune), low = ld && ly ? 'both' : ld ? 'decade' : ly ? 'year' : '';
+    const level = m.fortune.level, calm = !!low || level === '주의' || level === '흉';
+    const band = bandOf(Math.max(0, ageAt(c.solar, new Date(mid)))); // 1년 안에 나이대가 바뀌면 문장도 그 달부터 바뀐다
+    const gs = [TENGOD_GROUP[m.stemGod], TENGOD_GROUP[m.branchGod]], f = [fortuneOfElement(STEM_ELEM[m.stem], c.yongsin), fortuneOfElement(BRANCH_ELEM[m.branch], c.yongsin)];
+    const uniq = gs[0] === gs[1] ? [0] : [0, 1];
+    const w = uniq.map(i => monthWord(gs[i], band));
+    const year = `${m.month === 1 ? '아직 이어지는 ' : ''}${m.sajuYear}년`;
+    const lines = [monthLead(level, { low, high: !low && yr && yr.fortune.score >= 1, mixed: f[0] * f[1] < 0, year })];
+    const said = p => uniq.filter(i => p(f[i])).map(i => monthTheme(gs[i], f[i], band, calm)).join(' ');
+    [['좋은 점', x => x > 0], ['', x => x === 0], ['조심할 점', x => x < 0]].forEach(([k, p]) => { const t = said(p); if (t) lines.push(k ? `<b>${k}</b> ${t}` : t); });
+    // 부딪히는 자리를 먼저, 어울리는 자리는 끝에 적는다
+    // 이음말은 바로 앞 문장이 걱정하는 말이었는지로 고른다
+    let neg = lines[lines.length - 1].startsWith('<b>조심할 점');
+    m.meets.filter(k => k !== '일지합').forEach(k => { lines.push((neg ? '또 ' : lines[0].includes('다만') ? '한편 ' : '다만 ') + monthMeet(k, band)); neg = true; });
+    if (m.meets.includes('일지합')) lines.push((neg ? '그래도 ' : '') + monthMeet('일지합', band));
+    return { ...m, low, level, band, lines, word: w.length > 1 ? `${wa(w[0])} ${w[1]}` : w[0], span: `${mdOf(m.startMs)} ~ ${mdOf(m.endMs - 86400000)}`, ganzhi: gz(m.stem, m.branch) };
+  });
+  const cur = items[0], next = items.slice(1);
+  const turn = kst(cur.endMs), turnToday = turn.m === now.m && turn.d === now.d; // 오늘 절기가 바뀌지만 아직 그 시각 전
+  if (turnToday) cur.span = `${mdOf(cur.startMs)} ~ ${mdOf(cur.endMs)}`;
+  // 절기가 바뀌기 전이면 달력의 달과 기운의 달이 다르다
+  const preNote = cur.month !== now.m ? `${now.m}월의 기운은 ${turnToday ? `오늘 ${termTime(cur.endMs).split(' ').pop()}` : mdOf(cur.endMs)}부터 들어옵니다. 그 전까지는 ${cur.month}월의 기운이 이어집니다.` : '';
+  const good = next.filter(m => m.fortune.score >= 1), free = good.filter(m => !m.low), held = good.filter(m => m.low), bad = next.filter(m => m.fortune.score <= -1);
+  const span = l => `<b>${monthSpan(l, thisYearOf(c))}</b>`;
+  const lines = [];
+  if (free.length) lines.push(`${span(free)}은 도움이 되는 기운이 들어오는 달입니다. 중요한 일은 이때로 잡으면 좋습니다.`);
+  if (held.length) lines.push(`${span(held)}은 도움이 들어오지만, 더 큰 흐름이 조심스러운 때라 크게 벌이지는 않는 편이 좋습니다.`);
+  if (bad.length) lines.push(`${span(bad)}은 새로 벌이기보다 지키며 가는 편이 좋습니다.`);
+  if (!lines.length) lines.push('앞으로 열두 달은 크게 좋거나 조심할 달 없이 고르게 흘러갑니다.');
+  return { cur, next, items, preNote, lines };
+}
+// 이어지는 달은 묶는다: 올해 8~9월, 내년 1월, 3월
+function monthSpan(ms, y0) {
+  const g = [];
+  ms.forEach(m => { const l = g[g.length - 1]; if (l && l.y === m.calYear && m.month === l.b + 1) l.b = m.month; else g.push({ y: m.calYear, a: m.month, b: m.month }); });
+  return g.map((r, i) => `${!i || g[i - 1].y !== r.y ? (r.y === y0 ? '올해 ' : '내년 ') : ''}${r.a === r.b ? r.a : `${r.a}~${r.b}`}월`).join(', ');
 }
 
 // 타임라인용 한 줄
