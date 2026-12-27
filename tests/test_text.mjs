@@ -4,7 +4,7 @@ import * as T from '../saju_text.mjs';
 import { plainOf, COUNTER_EASY, bandOf } from '../plain.mjs';
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-let seed = 7; const rnd = n => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+let seed = 7; const rnd = n => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) % n; };
 const bad = new Map(), hit = (k, t) => { const x = bad.get(k) || []; x.push(t); bad.set(k, x); };
 const NOW = new Date().getFullYear();
 const KID = /연애|결혼|배우자|이성 인연|투자|동업|이직|창업|승진|출산|부동산/, SENIOR = /승진|이직|창업|출산|동업을 고민/;

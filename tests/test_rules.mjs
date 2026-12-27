@@ -4,7 +4,7 @@ const { buildChart, compatibility, rateGanzhi, fortuneOfElement, elemRole, godGr
 const T = await import(new URL('saju_text.mjs', dir));
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-let seed = 23; const rnd = n => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+let seed = 23; const rnd = n => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) % n; };
 const PURE = { 목: '甲寅', 화: '丙午', 토: '戊辰', 금: '庚申', 수: '壬子' };
 const GOOD = ['대길', '길'], BAD = ['주의', '흉'];
 const cs = [];

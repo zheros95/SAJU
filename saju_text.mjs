@@ -1,12 +1,13 @@
 // saju_text.mjs
 // 명식 계산 결과(saju_engine)를 받아 사람이 읽는 해설 텍스트를 생성한다.
 // 종합 / 재물·직업·연애·건강운 / 과거·올해·향후10년 / 오늘 / 합충형 / 궁합.
-// 기본 화면은 쉬운 문장(plain.mjs)만 쓰고, 용어와 근거는 접어 둔 칸에 싣는다.
+// 기본 화면은 쉬운 문장(plain.mjs, 달마다의 흐름은 plain_month.mjs)만 쓰고, 용어와 근거는 접어 둔 칸에 싣는다.
 
-import { STEM_KO, BRANCH_KO, BRANCH_ANIMAL, ELEM_HANJA, STEM_ELEM, BRANCH_ELEM, KE, TENGOD_GROUP, compatibility, godGroupOfElement, fortuneOfElement, ageAt } from './saju_engine.mjs?v=17';
+import { STEMS, BRANCHES, STEM_KO, BRANCH_KO, BRANCH_ANIMAL, ELEM_HANJA, STEM_ELEM, BRANCH_ELEM, KE, TENGOD_GROUP, compatibility, godGroupOfElement, fortuneOfElement, ageAt } from './saju_engine.mjs?v=17';
 import { buildJudgments, scoreOf } from './judgments.mjs?v=4';
 import { dayMasterDescriptions } from './saju_descriptions.mjs?v=11';
-import { bandOf, LEVEL_EASY, STEM_EASY, STRENGTH_EASY, ELEM_WORD, ELEM_LIFE, YEAR_TODO, plainOf, yearMix, themeText, dayTip, monthLead, monthTheme, monthWord, monthMeet } from './plain.mjs?v=3';
+import { bandOf, LEVEL_EASY, STEM_EASY, STRENGTH_EASY, ELEM_WORD, ELEM_LIFE, YEAR_TODO, plainOf, yearMix, themeText, dayTip } from './plain.mjs?v=4';
+import { monthLead, monthTheme, monthWord, monthMeet } from './plain_month.mjs?v=1';
 
 // 십성(10가지 기운)을 한 단어 쉬운 말로
 const GOD_EASY = {
@@ -389,25 +390,32 @@ const kst = ms => { const t = new Date(ms + 9 * 3600000); return { y: t.getUTCFu
 const mdOf = ms => { const p = kst(ms); return `${p.m}월 ${p.d}일`; };
 export const termTime = ms => { const p = kst(ms), z = n => String(n).padStart(2, '0'); return `${p.m}월 ${p.d}일 ${z(p.h)}:${z(p.mi)}`; };
 const lowOf = f => !!f && f.score <= -1;
+// 문장 번호는 그 달의 글자와 연·월로 정하고 앱을 연 날짜는 쓰지 않는다 — 언제 열어도 같은 달은 같은 풀이가 나온다
+// 천간은 10달, 지지는 12달마다 돌아오므로 돌아올 때마다 다른 문장으로 바꾼다. 토는 지지가 넷이라 글자마다 하나씩 준다
+function monthSlots(stem, branch, n) {
+  const si = STEMS.indexOf(stem), bi = BRANCHES.indexOf(branch), turn = k => Math.floor(k) % 2;
+  return [(si % 2) * 2 + turn((n - si) / 10), 4 + (bi % 2) * 2 + (BRANCH_ELEM[branch] === '토' ? +(bi > 6) : turn((n - bi) / 12))];
+}
 export function monthReading(c) {
   const now = kst(c.today.getTime());
   const items = c.wolun.map(m => {
     const mid = (m.startMs + m.endMs) / 2, big = daeunAt(c, mid), yr = c.seun.find(s => s.year === m.sajuYear);
     const ld = lowOf(big && big.fortune), ly = lowOf(yr && yr.fortune), low = ld && ly ? 'both' : ld ? 'decade' : ly ? 'year' : '';
-    const level = m.fortune.level, calm = !!low || level === '주의' || level === '흉';
+    const level = m.fortune.level;
     const band = bandOf(Math.max(0, ageAt(c.solar, new Date(mid)))); // 1년 안에 나이대가 바뀌면 문장도 그 달부터 바뀐다
     const gs = [TENGOD_GROUP[m.stemGod], TENGOD_GROUP[m.branchGod]], f = [fortuneOfElement(STEM_ELEM[m.stem], c.yongsin), fortuneOfElement(BRANCH_ELEM[m.branch], c.yongsin)];
     const uniq = gs[0] === gs[1] ? [0] : [0, 1];
     const w = uniq.map(i => monthWord(gs[i], band));
     const year = `${m.month === 1 ? '아직 이어지는 ' : ''}${m.sajuYear}년`;
-    const lines = [monthLead(level, { low, high: !low && yr && yr.fortune.score >= 1, mixed: f[0] * f[1] < 0, year })];
-    const said = p => uniq.filter(i => p(f[i])).map(i => monthTheme(gs[i], f[i], band, calm)).join(' ');
+    const n = m.calYear * 12 + m.month, slot = monthSlots(m.stem, m.branch, n), v = m.calYear % 2;
+    const lines = [monthLead(level, { low, high: !low && yr && yr.fortune.score >= 1, mixed: f[0] * f[1] < 0, year, n })];
+    const said = p => uniq.filter(i => p(f[i])).map(i => monthTheme(gs[i], f[i], band, slot[i])).join(' ');
     [['좋은 점', x => x > 0], ['', x => x === 0], ['조심할 점', x => x < 0]].forEach(([k, p]) => { const t = said(p); if (t) lines.push(k ? `<b>${k}</b> ${t}` : t); });
     // 부딪히는 자리를 먼저, 어울리는 자리는 끝에 적는다
     // 이음말은 바로 앞 문장이 걱정하는 말이었는지로 고른다
     let neg = lines[lines.length - 1].startsWith('<b>조심할 점');
-    m.meets.filter(k => k !== '일지합').forEach(k => { lines.push((neg ? '또 ' : lines[0].includes('다만') ? '한편 ' : '다만 ') + monthMeet(k, band)); neg = true; });
-    if (m.meets.includes('일지합')) lines.push((neg ? '그래도 ' : '') + monthMeet('일지합', band));
+    m.meets.filter(k => k !== '일지합').forEach((k, i) => { lines.push((i ? '그리고 ' : neg ? '또 ' : lines[0].includes('다만') ? '한편 ' : '다만 ') + monthMeet(k, band, (v + i) % 2)); neg = true; });
+    if (m.meets.includes('일지합')) lines.push((neg ? '그래도 ' : '') + monthMeet('일지합', band, v));
     return { ...m, low, level, band, lines, word: w.length > 1 ? `${wa(w[0])} ${w[1]}` : w[0], span: `${mdOf(m.startMs)} ~ ${mdOf(m.endMs - 86400000)}`, ganzhi: gz(m.stem, m.branch) };
   });
   const cur = items[0], next = items.slice(1);
